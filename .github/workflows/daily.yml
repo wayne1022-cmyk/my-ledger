@@ -1,0 +1,74 @@
+# 每日排程：抓收盤價、市價評價、產生 widget 資料，並發布手機頁面到 GitHub Pages
+#
+# 設定（只需一次，見 README 步驟 7）：
+#   1. Settings → Secrets and variables → Actions → New repository secret
+#        名稱 DATABASE_URL，值和 .env 裡的一樣
+#   2. Settings → Pages → Source 選「GitHub Actions」
+#
+# 時間（台北）：週一～五 14:40 抓台股收盤、週二～六 06:40 抓美股收盤；
+#              每天 08:05～23:05 每小時更新 widget 資料。
+name: daily
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "40 6 * * 1-5"    # 台北 14:40 台股收盤後
+    - cron: "40 22 * * 1-5"   # 台北隔天 06:40 美股收盤後
+    - cron: "5 0-15 * * *"    # 台北 08:05～23:05 每小時
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      WIDGET_SHOW_AMOUNTS: ${{ vars.WIDGET_SHOW_AMOUNTS }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: 抓收盤價並評價
+        if: >-
+          env.DATABASE_URL != '' && (github.event_name == 'workflow_dispatch' ||
+          github.event.schedule == '40 6 * * 1-5' || github.event.schedule == '40 22 * * 1-5')
+        run: python daily.py --prices
+
+      - name: 產生 widget 資料
+        run: |
+          if [ -n "$DATABASE_URL" ]; then
+            python daily.py --widget
+          else
+            echo "尚未設定 DATABASE_URL secret，先放空白資料"
+            echo '{"v":0}' > mobile/widget-data.json
+          fi
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: mobile
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
