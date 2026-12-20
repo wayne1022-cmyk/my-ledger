@@ -1,0 +1,360 @@
+// 手機記帳本主程式：記帳、預算、投資、晨報、工具
+(() => {
+  "use strict";
+  const cfg = window.LEDGER_CONFIG || {};
+  const T = window.LedgerTools;
+  const $ = (id) => document.getElementById(id);
+  if (!cfg.SUPABASE_URL || cfg.SUPABASE_URL.includes("你的")) {
+    document.body.innerHTML = '<p style="padding:24px">請先在 mobile/config.js 填入 Supabase URL 和 key（見 README）。</p>';
+    return;
+  }
+  const sb = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_KEY);
+
+  const fmt = (n, d = 0) => Number(n || 0).toLocaleString("zh-TW", { maximumFractionDigits: d, minimumFractionDigits: 0 });
+  const money = (n) => "$" + fmt(Math.round(n));
+  const pct = (x, d = 1) => (x == null || isNaN(x) ? "—" : (x * 100).toFixed(d) + "%");
+  const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+
+  let accounts = [], kind = "out", selectedCat = null, budgetRows = [];
+  const loaded = {};
+
+  // ================= 登入與分頁 =================
+  async function boot() {
+    const { data } = await sb.auth.getSession();
+    data.session ? showApp() : showLogin();
+  }
+  function showLogin() { $("login").classList.remove("hidden"); $("app").classList.add("hidden"); }
+  async function showApp() {
+    $("login").classList.add("hidden"); $("app").classList.remove("hidden");
+    $("date").value = today();
+    await loadAccounts();
+    renderEntry();
+    loadRecent(); loadSummary(); loadBudget();
+    openTab((location.hash || "#entry").slice(1));
+  }
+  $("loginBtn").onclick = async () => {
+    $("loginMsg").textContent = "";
+    const { error } = await sb.auth.signInWithPassword({ email: $("email").value.trim(), password: $("password").value });
+    error ? ($("loginMsg").textContent = "登入失敗：" + error.message) : showApp();
+  };
+  $("logoutBtn").onclick = async () => { await sb.auth.signOut(); showLogin(); };
+
+  function openTab(name) {
+    if (!$("tab-" + name)) name = "entry";
+    document.querySelectorAll("main > section").forEach((s) => s.classList.toggle("hidden", s.id !== "tab-" + name));
+    document.querySelectorAll("#tabbar button").forEach((b) => b.classList.toggle("on", b.dataset.tab === name));
+    $("pageTitle").textContent = $("tab-" + name).dataset.title;
+    history.replaceState(null, "", "#" + name);
+    if (name === "budget") loadBudget();
+    if (name === "invest" && !loaded.invest) loadInvest();
+    if (name === "brief" && !loaded.brief) loadBrief();
+    if (name === "tools" && !loaded.tools) { loaded.tools = true; initTools(); }
+    window.scrollTo(0, 0);
+  }
+  document.querySelectorAll("#tabbar button").forEach((b) => (b.onclick = () => openTab(b.dataset.tab)));
+  window.addEventListener("hashchange", () => openTab(location.hash.slice(1)));
+
+  // ================= 記帳 =================
+  const byCode = (c) => accounts.find((a) => a.code === c);
+  const MODES = {
+    out:  { catLabel: "費用類別", fromLabel: "付款帳戶", cats: (a) => a.type === "expense" && a.code !== "5110",
+            accs: (a) => (a.type === "asset" && a.code < "1200") || a.type === "liability", lines: (cat, acc) => ({ debit: cat, credit: acc }) },
+    in:   { catLabel: "收入類別", fromLabel: "存入帳戶", cats: (a) => a.type === "income" && a.code !== "4105",
+            accs: (a) => a.type === "asset" && a.code < "1200", lines: (cat, acc) => ({ debit: acc, credit: cat }) },
+    move: { catLabel: "轉入（繳卡費選信用卡）", fromLabel: "轉出帳戶",
+            cats: (a) => (a.type === "asset" && a.code !== "1209") || a.type === "liability",
+            accs: (a) => (a.type === "asset" && a.code !== "1209") || a.type === "liability", lines: (to, from) => ({ debit: to, credit: from }) },
+  };
+
+  async function loadAccounts() {
+    const { data, error } = await sb.from("accounts").select("code,name,type").eq("is_active", true).order("code");
+    if (error) return setMsg("讀取科目失敗：" + error.message, true);
+    accounts = data;
+  }
+  function renderEntry() {
+    const m = MODES[kind];
+    document.querySelectorAll("#kindSeg button").forEach((b) => b.classList.toggle("on", b.dataset.kind === kind));
+    $("catLabel").textContent = m.catLabel; $("fromLabel").textContent = m.fromLabel;
+    const cats = accounts.filter(m.cats);
+    if (!cats.some((c) => c.code === selectedCat)) selectedCat = cats[0] ? cats[0].code : null;
+    $("cats").innerHTML = "";
+    cats.forEach((c) => {
+      const b = document.createElement("button");
+      b.textContent = c.name.split("/")[0];
+      b.className = c.code === selectedCat ? "on" : "";
+      b.onclick = () => { selectedCat = c.code; renderEntry(); };
+      $("cats").appendChild(b);
+    });
+    const prev = $("fromAcc").value;
+    $("fromAcc").innerHTML = "";
+    accounts.filter(m.accs).forEach((a) => { const o = new Option(a.name, a.code); $("fromAcc").appendChild(o); });
+    if ([...$("fromAcc").options].some((o) => o.value === prev)) $("fromAcc").value = prev;
+    preview();
+  }
+  const currentLines = () => (selectedCat ? MODES[kind].lines(selectedCat, $("fromAcc").value) : null);
+  function preview() {
+    const l = currentLines(), amt = parseFloat($("amount").value) || 0;
+    if (!l) { $("preview").textContent = ""; return; }
+    const d = byCode(l.debit), c = byCode(l.credit);
+    $("preview").innerHTML = `借：${esc(d ? d.name : l.debit)}　${fmt(amt, 2)}<br>　　貸：${esc(c ? c.name : l.credit)}　${fmt(amt, 2)}`;
+    // 記帳時順便提示這個類別的預算
+    const b = kind === "out" && budgetRows.find((r) => r.code === selectedCat);
+    if (b && Number(b.budget) > 0) {
+      const after = Number(b.remaining) - amt;
+      $("budgetHint").classList.remove("hidden");
+      $("budgetHint").innerHTML = `${esc(b.name)} 本月預算剩 <b class="${after < 0 ? "out" : ""}">${money(after)}</b>（記這筆之後）`;
+    } else $("budgetHint").classList.add("hidden");
+  }
+  document.querySelectorAll("#kindSeg button").forEach((b) => (b.onclick = () => { kind = b.dataset.kind; renderEntry(); }));
+  $("amount").oninput = preview; $("fromAcc").onchange = preview;
+
+  function setMsg(text, isErr) { $("msg").textContent = text; $("msg").className = "msg " + (isErr ? "err" : "ok"); }
+  $("saveBtn").onclick = async () => {
+    const amount = parseFloat($("amount").value), l = currentLines();
+    if (!(amount > 0)) return setMsg("請輸入金額", true);
+    if (!l) return setMsg("請選擇類別", true);
+    if (l.debit === l.credit) return setMsg("轉入和轉出不能是同一個帳戶", true);
+    const desc = $("desc").value.trim() || byCode(selectedCat).name;
+    $("saveBtn").disabled = true;
+    const { data, error } = await sb.rpc("record_simple", {
+      p_date: $("date").value || today(), p_description: desc, p_amount: amount,
+      p_debit_code: l.debit, p_credit_code: l.credit, p_memo: null,
+    });
+    $("saveBtn").disabled = false;
+    if (error) return setMsg("記帳失敗：" + error.message, true);
+    setMsg(`✓ 已記錄分錄 #${data}`);
+    $("amount").value = ""; $("desc").value = "";
+    await loadBudget(); preview(); loadRecent(); loadSummary();
+  };
+
+  function classify(lines) {
+    if (lines.some((x) => x.accounts.type === "expense" && Number(x.debit) > 0)) return "out";
+    if (lines.some((x) => x.accounts.type === "income" && Number(x.credit) > 0)) return "in";
+    return "move";
+  }
+  async function loadRecent() {
+    const { data, error } = await sb.from("journal_entries")
+      .select("id,entry_date,description,entry_lines(debit,credit,accounts(name,type))")
+      .order("entry_date", { ascending: false }).order("id", { ascending: false }).limit(15);
+    const ul = $("recent"); ul.innerHTML = "";
+    if (error) { ul.innerHTML = `<li><span class="s">讀取失敗：${esc(error.message)}</span></li>`; return; }
+    if (!data.length) { ul.innerHTML = '<li><span class="s">還沒有紀錄</span></li>'; return; }
+    data.forEach((e) => {
+      const k = classify(e.entry_lines), amt = e.entry_lines.reduce((s, x) => s + Number(x.debit), 0);
+      const dr = e.entry_lines.filter((x) => Number(x.debit) > 0).map((x) => x.accounts.name).join("、");
+      const cr = e.entry_lines.filter((x) => Number(x.credit) > 0).map((x) => x.accounts.name).join("、");
+      const li = document.createElement("li");
+      li.innerHTML = `<div><div class="d">${esc(e.description)}</div><div class="s">${e.entry_date.slice(5)}　借 ${esc(dr)} / 貸 ${esc(cr)}</div></div>
+        <div class="a ${k}">${k === "out" ? "−" : k === "in" ? "+" : ""}${fmt(amt)}</div>`;
+      ul.appendChild(li);
+    });
+  }
+  async function loadSummary() {
+    const start = today().slice(0, 8) + "01";
+    const { data, error } = await sb.from("entry_lines")
+      .select("debit,credit,accounts!inner(type),journal_entries!inner(entry_date)")
+      .gte("journal_entries.entry_date", start).in("accounts.type", ["income", "expense"]);
+    if (error) return;
+    let inc = 0, exp = 0;
+    data.forEach((x) => { x.accounts.type === "income" ? (inc += x.credit - x.debit) : (exp += x.debit - x.credit); });
+    $("sumIn").textContent = fmt(inc); $("sumOut").textContent = fmt(exp); $("sumNet").textContent = fmt(inc - exp);
+  }
+
+  // ================= 預算 =================
+  async function loadBudget() {
+    const { data, error } = await sb.rpc("budget_status", { p_month: today() });
+    if (error) { $("bRows").innerHTML = `<div class="note">讀取失敗：${esc(error.message)}（是否已執行 05_extensions.sql？）</div>`; return; }
+    budgetRows = data;
+    const now = new Date(), days = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate(), day = now.getDate();
+    const timePct = day / days;
+    const rows = data.filter((r) => Number(r.budget) > 0 || Number(r.actual) > 0);
+    const tb = rows.reduce((s, r) => s + Number(r.budget), 0), ta = rows.reduce((s, r) => s + Number(r.actual), 0);
+    const remain = tb - ta, daysLeft = days - day + 1;
+    $("bMonth").textContent = `${now.getMonth() + 1} 月預算剩餘　第 ${day}/${days} 天`;
+    $("bRemain").textContent = money(remain); $("bRemain").className = "big " + (remain < 0 ? "out" : "");
+    $("bPerDay").textContent = remain > 0 ? `每天可花 ${money(remain / daysLeft)}` : "已超出預算";
+    const used = tb ? ta / tb : 0;
+    setBar($("bTotalBar"), used, timePct);
+    $("bTimeTick").style.left = (timePct * 100).toFixed(1) + "%";
+    $("bTotalTxt").textContent = `已用 ${money(ta)} / ${money(tb)}（${pct(used, 0)}），時間進度 ${pct(timePct, 0)}`;
+    const sum = (p, f) => rows.filter((r) => r.priority === p).reduce((s, r) => s + Number(r[f]), 0);
+    $("bEss").textContent = `${money(sum("essential", "actual"))} / ${money(sum("essential", "budget"))}`;
+    $("bFlex").textContent = `${money(sum("flexible", "actual"))} / ${money(sum("flexible", "budget"))}`;
+    $("bRows").innerHTML = rows.map((r) => {
+      const b = Number(r.budget), a = Number(r.actual), u = b ? a / b : (a > 0 ? 9 : 0);
+      const st = u > 1 ? "over" : u > timePct + 0.15 ? "warn" : "";
+      const diff = b - a;
+      return `<div class="brow"><div class="top"><span><span class="tag">${r.priority === "essential" ? "必要" : "彈性"}</span>${esc(r.name)}</span>
+        <span class="a ${diff < 0 ? "out" : ""}">${diff < 0 ? "超支 " + money(-diff) : "剩 " + money(diff)}</span></div>
+        <div class="bar"><i class="${st}" style="width:${Math.min(u, 1) * 100}%"></i><span class="tick" style="left:${(timePct * 100).toFixed(1)}%"></span></div>
+        <div class="s">${money(a)} / ${money(b)}　${b ? pct(u, 0) : "未設預算"}</div></div>`;
+    }).join("");
+  }
+  function setBar(el, u, timePct) {
+    el.style.width = Math.min(u, 1) * 100 + "%";
+    el.className = u > 1 ? "over" : u > timePct + 0.1 ? "warn" : "";
+  }
+
+  // ================= 投資 =================
+  async function loadInvest() {
+    loaded.invest = true;
+    const [{ data: h, error }, { data: bal }] = await Promise.all([
+      sb.from("v_holding_values").select("*").order("account_code"),
+      sb.rpc("account_balances"),
+    ]);
+    if (error) { $("iList").innerHTML = `<li class="s">讀取失敗：${esc(error.message)}</li>`; return; }
+    const mv = h.reduce((s, x) => s + Number(x.market_value ?? x.cost), 0);
+    const cost = h.reduce((s, x) => s + Number(x.cost), 0);
+    $("iMV").textContent = money(mv);
+    $("iPL").innerHTML = h.length ? `成本 ${money(cost)}　未實現 <b class="${mv >= cost ? "in" : "out"}">${mv >= cost ? "+" : "−"}${money(Math.abs(mv - cost)).slice(1)}（${pct((mv - cost) / (cost || 1))}）</b>` : "還沒有持股：在電腦執行 main.py → 15 新增持股、16 買進";
+    if (bal) {
+      const A = bal.filter((b) => b.type === "asset").reduce((s, b) => s + Number(b.balance), 0);
+      const L = bal.filter((b) => b.type === "liability").reduce((s, b) => s + Number(b.balance), 0);
+      $("iNW").textContent = money(A - L);
+      $("iShare").textContent = A ? pct(mv / A, 0) : "—";
+    }
+    $("iList").innerHTML = h.map((x) => {
+      const up = Number(x.unrealized) >= 0;
+      return `<li><div><div class="d">${esc(x.name)} <span class="s">${esc(x.symbol)}</span></div>
+        <div class="s">${fmt(x.shares)} 股 × ${x.close ? fmt(x.close, 2) + " " + x.currency : "尚無股價"}${x.price_date ? "　" + x.price_date.slice(5) : ""}</div></div>
+        <div class="a"><div>${x.market_value != null ? money(x.market_value) : "—"}</div>
+        <div class="s ${up ? "in" : "out"}">${x.unrealized != null ? (up ? "+" : "−") + fmt(Math.abs(x.unrealized)) : ""}</div></div></li>`;
+    }).join("") || '<li><span class="s">沒有持股</span></li>';
+  }
+
+  // ================= 晨報 =================
+  async function loadBrief() {
+    loaded.brief = true;
+    const { data, error } = await sb.from("market_briefs").select("*").order("brief_date", { ascending: false }).limit(1);
+    if (error || !data.length) { $("brMine").innerHTML = `<div class="note s">${error ? esc(error.message) : "在電腦執行 python brief_import.py 晨報.eml 匯入"}</div>`; return; }
+    const b = data[0];
+    $("brDate").textContent = b.brief_date; $("brTitle").textContent = b.title.split("｜")[0];
+    $("brHigh").innerHTML = b.highlights.map((h) => `<li>${esc(h)}</li>`).join("");
+    $("brMine").innerHTML = (b.personal.length ? b.personal : [{ tag: "—", text: "今天的重點和你的帳沒有直接關聯。" }])
+      .map((n) => `<div class="note"><span class="tag">${esc(n.tag)}</span>${esc(n.text)}</div>`).join("");
+    $("brIdx").innerHTML = "<tr><th>指數</th><th>收盤</th><th>漲跌幅</th></tr>" + b.indices.map((x) =>
+      `<tr><td>${esc(x.name)}</td><td class="n">${esc(x.close)}</td><td class="n ${x.pct.startsWith("-") || x.pct.startsWith("−") ? "out" : "in"}">${esc(x.pct)}</td></tr>`).join("");
+    $("brCal").innerHTML = "<tr><th>時間</th><th>事件</th><th>預期</th></tr>" + b.calendar.map((c) =>
+      `<tr><td>${esc(c.when)}<div class="s">${esc(c.region)}</div></td><td>${esc(c.event)}</td><td class="n">${esc(c.consensus)}</td></tr>`).join("");
+  }
+
+  // ================= 工具 =================
+  let tvmMode = "pmt";
+  function initTools() {
+    document.querySelectorAll("#toolSeg button").forEach((b) => (b.onclick = () => {
+      document.querySelectorAll("#toolSeg button").forEach((x) => x.classList.toggle("on", x === b));
+      ["tvm", "loan", "retire"].forEach((t) => $("tool-" + t).classList.toggle("hidden", t !== b.dataset.tool));
+      if (b.dataset.tool === "retire") prefillRetire();
+    }));
+    document.querySelectorAll("#tvmSeg button").forEach((b) => (b.onclick = () => {
+      tvmMode = b.dataset.m;
+      document.querySelectorAll("#tvmSeg button").forEach((x) => x.classList.toggle("on", x === b));
+      const L = { pmt: ["借款金額（現值）", "目標／尾款（終值）"], pv: ["每期金額", "期末一次金額"], fv: ["目前本金", "每期投入"] }[tvmMode];
+      const V = { pmt: [10000000, 0], pv: [20000, 0], fv: [0, 5000] }[tvmMode];
+      $("tALabel").textContent = L[0]; $("tBLabel").textContent = L[1]; $("tA").value = V[0]; $("tB").value = V[1];
+      if (tvmMode === "pv") { $("tRate").value = 4; $("tYears").value = 25; }
+      if (tvmMode === "fv") { $("tRate").value = 6; $("tYears").value = 30; }
+      if (tvmMode === "pmt") { $("tRate").value = 2.2; $("tYears").value = 30; }
+      calcTvm();
+    }));
+    ["tRate", "tYears", "tA", "tB", "tWhen"].forEach((id) => ($(id).oninput = calcTvm));
+    ["lP", "lR", "lY", "lG"].forEach((id) => ($(id).oninput = calcLoan));
+    ["rStock", "rBond"].forEach((id) => ($(id).oninput = () => { $("rCash").value = Math.max(0, 100 - num("rStock") - num("rBond")); }));
+    $("rRun").onclick = runRetire;
+    calcTvm(); calcLoan();
+  }
+  const num = (id) => parseFloat($(id).value) || 0;
+
+  function calcTvm() {
+    const r = num("tRate") / 100 / 12, n = Math.round(num("tYears") * 12), a = num("tA"), b = num("tB"), w = +$("tWhen").value;
+    let html = "";
+    try {
+      if (tvmMode === "pmt") {
+        const p = T.pmt(r, n, a, b, w);
+        html = `每月需付／存 <b style="font-size:22px">${money(p)}</b>（共 ${n} 期）`;
+        if (a > 0) html += `<br>總付款 ${money(p * n)}，其中利息 <b>${money(p * n - a - b)}</b>`;
+        else if (b > 0) html += `<br>總投入 ${money(p * n)}，利息貢獻 ${money(b - p * n)}`;
+      } else if (tvmMode === "pv") {
+        const v = T.pv(r, n, a, b, w);
+        html = `現值 <b style="font-size:22px">${money(v)}</b><br>每月 ${money(a)}、共 ${n} 期，以年報酬 ${num("tRate")}% 折現。<br><span class="s">例：退休後每月要領這麼多、領這些年，退休當天要準備的金額。</span>`;
+      } else {
+        const v = T.fv(r, n, b, a, w);
+        html = `終值 <b style="font-size:22px">${money(v)}</b><br>投入本金 ${money(a + b * n)}，報酬 ${money(v - a - b * n)}`;
+      }
+    } catch (e) { html = esc(e.message); }
+    $("tvmOut").innerHTML = html;
+  }
+
+  function calcLoan() {
+    const P = num("lP"), R = num("lR") / 100, Y = num("lY"), G = num("lG");
+    try {
+      const a = T.loanSummary(P, R, Y, "annuity", G), p = T.loanSummary(P, R, Y, "principal", G);
+      $("loanOut").innerHTML = `<tr><th></th><th>本息平均</th><th>本金平均</th></tr>
+        <tr><td>首期月付</td><td class="n">${money(a.first)}</td><td class="n">${money(p.first)}</td></tr>
+        ${G > 0 ? `<tr><td>寬限期後</td><td class="n">${money(a.afterGrace)}</td><td class="n">${money(p.afterGrace)}</td></tr>` : ""}
+        <tr><td>末期月付</td><td class="n">${money(a.last)}</td><td class="n">${money(p.last)}</td></tr>
+        <tr><td>總利息</td><td class="n"><b>${money(a.totalInterest)}</b></td><td class="n"><b>${money(p.totalInterest)}</b></td></tr>`;
+    } catch (e) { $("loanOut").innerHTML = `<tr><td>${esc(e.message)}</td></tr>`; }
+  }
+
+  let prefilled = false;
+  async function prefillRetire() {
+    if (prefilled) return;
+    prefilled = true;
+    const [{ data: bal }, { data: ms }] = await Promise.all([sb.rpc("account_balances"), sb.rpc("monthly_summary", { p_months: 3 })]);
+    const notes = [];
+    if (bal) {
+      const inv = bal.filter((b) => b.type === "asset" && (b.code.startsWith("11") || b.code.startsWith("12"))).reduce((s, b) => s + Number(b.balance), 0);
+      $("rAssets").value = Math.round(inv); notes.push(`目前資產取自帳上現金、存款與投資 ${money(inv)}`);
+    }
+    if (ms && ms.length) {
+      const avg = ms.reduce((s, m) => s + Number(m.income) - Number(m.expense), 0) / ms.length;
+      if (avg > 0) { $("rSave").value = Math.round(avg / 100) * 100; notes.push(`每月投入取自近 ${ms.length} 個月平均結餘`); }
+    }
+    $("rPrefill").textContent = notes.join("；");
+  }
+
+  function runRetire() {
+    const p = {
+      age: num("rAge"), retireAge: num("rRet"), endAge: num("rEnd"), assets: num("rAssets"), saving: num("rSave"),
+      savingGrowth: num("rGrow") / 100, retireIncome: num("rNeed"), pension: num("rPension"), inflation: num("rInf") / 100,
+      weights: { stock: num("rStock") / 100, bond: num("rBond") / 100, cash: Math.max(0, 100 - num("rStock") - num("rBond")) / 100 },
+    };
+    if (p.retireAge <= p.age || p.endAge <= p.retireAge) { $("rOut").classList.remove("hidden"); $("rOut").textContent = "請確認年齡：目前 < 退休 < 規劃到"; return; }
+    $("rRun").disabled = true; $("rRun").textContent = "計算中…";
+    setTimeout(() => {
+      const rr = T.requiredReturn(p), mc = T.monteCarlo(p), e = mc.expectation;
+      const ok = mc.success >= 0.8, mid = mc.success >= 0.5;
+      const verdict = ok ? "🟢 大致可行" : mid ? "🟡 有缺口" : "🔴 目標偏難";
+      let h = `<div style="font-size:17px"><b>${verdict}</b>　成功率 <b>${pct(mc.success, 0)}</b></div>`;
+      h += `退休後每月缺口：今日 ${money(rr.gapToday)}，退休當年約 ${money(rr.gapAtRetire)}<br>`;
+      if (rr.r == null) h += esc(rr.note) + "<br>";
+      else h += `退休時需準備 <b>${money(rr.nestEgg)}</b>（今日幣值 ${money(rr.nestEggToday)}）<br>需要年化報酬 <b>${pct(rr.r, 2)}</b>（實質 ${pct(rr.real, 2)}）<br>`;
+      h += `你的配置：平均 ${pct(e.mean, 2)}、波動 ${pct(e.vol, 1)}、長期複利約 <b>${pct(e.geometric, 2)}</b><br>`;
+      h += `退休時資產（今日幣值）：P10 ${money(mc.atRetire[10])}／中位 ${money(mc.atRetire[50])}／P90 ${money(mc.atRetire[90])}<br>`;
+      if (mc.medianDepletionAge) h += `失敗情境中，資產中位數在 ${Math.round(mc.medianDepletionAge)} 歲用完<br>`;
+      if (mc.savingForTarget != null && !ok) h += `👉 要達 80% 成功率，每月需投入約 <b>${money(mc.savingForTarget)}</b>`;
+      $("rOut").innerHTML = h; $("rOut").classList.remove("hidden");
+      drawFan(mc, p); $("rRun").disabled = false; $("rRun").textContent = "重新試算";
+    }, 30);
+  }
+
+  function drawFan(mc, p) {
+    const W = 340, H = 190, pad = { l: 44, r: 8, t: 10, b: 22 };
+    const n = mc.ages.length, max = Math.max(...mc.bands[90]) || 1;
+    const x = (i) => pad.l + (W - pad.l - pad.r) * i / (n - 1), y = (v) => H - pad.b - (H - pad.t - pad.b) * v / max;
+    const line = (arr) => arr.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join("");
+    const area = line(mc.bands[90]) + mc.bands[10].map((v, i) => `L${x(n - 1 - i).toFixed(1)},${y(mc.bands[10][n - 1 - i]).toFixed(1)}`).join("") + "Z";
+    const ri = p.retireAge - p.age, unit = [1e4, "萬"];
+    let g = `<path d="${area}" fill="#2f7a52" opacity=".15"/><path d="${line(mc.bands[50])}" stroke="#1f3a34" stroke-width="2" fill="none"/>`;
+    g += `<line x1="${x(ri)}" x2="${x(ri)}" y1="${pad.t}" y2="${H - pad.b}" stroke="#b8893d" stroke-dasharray="3 3"/>`;
+    g += `<text x="${x(ri) + 3}" y="${pad.t + 10}" font-size="10" fill="#b8893d">退休</text>`;
+    [0, 0.5, 1].forEach((f) => { g += `<text x="${pad.l - 4}" y="${y(max * f) + 3}" font-size="9" text-anchor="end" fill="#6b736f">${fmt(max * f / unit[0])}${unit[1]}</text>`; });
+    [0, ri, n - 1].forEach((i) => { g += `<text x="${x(i)}" y="${H - 6}" font-size="9" text-anchor="middle" fill="#6b736f">${mc.ages[i]}歲</text>`; });
+    g += `<text x="${pad.l + 4}" y="${pad.t + 10}" font-size="9" fill="#6b736f">陰影 P10–P90，線＝中位數</text>`;
+    $("rFan").innerHTML = g; $("rFan").classList.remove("hidden");
+  }
+
+  boot();
+})();

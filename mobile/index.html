@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f3a34">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="記帳">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon.svg">
+<title>我的記帳本</title>
+<style>
+  :root {
+    --ink: #1c2421; --muted: #6b736f; --line: #e3e0d8; --paper: #f6f5f1; --card: #ffffff;
+    --brand: #1f3a34; --gold: #b8893d; --out: #b5483a; --in: #2f7a52; --move: #49627a; --warn: #a8741a;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; font-family: -apple-system, "PingFang TC", "Noto Sans TC", sans-serif; background: var(--paper);
+         color: var(--ink); padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
+  header { background: var(--brand); color: #f6f5f1; padding: calc(14px + env(safe-area-inset-top)) 18px 16px; }
+  header .row { display: flex; justify-content: space-between; align-items: baseline; }
+  header h1 { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: .05em; }
+  header button { background: none; border: 0; color: #cfd8d4; font-size: 13px; }
+  .summary { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 14px; }
+  .summary div { font-size: 11px; color: #a9bab4; }
+  .summary b { display: block; font-size: 17px; color: #fff; font-variant-numeric: tabular-nums; margin-top: 2px; }
+  main { padding: 14px; max-width: 560px; margin: 0 auto; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-bottom: 14px; }
+  .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: var(--paper); border-radius: 10px; padding: 3px; }
+  .seg button { border: 0; background: none; padding: 9px 0; border-radius: 8px; font-size: 15px; color: var(--muted); }
+  .seg button.on { background: var(--card); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+  .amount { display: flex; align-items: baseline; gap: 6px; border-bottom: 2px solid var(--line); margin: 16px 0 6px; }
+  .amount span { font-size: 22px; color: var(--muted); }
+  .amount input { border: 0; outline: 0; font-size: 40px; width: 100%; padding: 4px 0; background: none; font-variant-numeric: tabular-nums; color: var(--ink); }
+  label.lbl { display: block; font-size: 12px; color: var(--muted); margin: 14px 0 6px; }
+  .chips { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .chips button { border: 1px solid var(--line); background: var(--card); border-radius: 10px; padding: 9px 2px; font-size: 13px; color: var(--ink); }
+  .chips button.on { border-color: var(--brand); background: var(--brand); color: #fff; }
+  select, input[type=date], input[type=text], input[type=email], input[type=password], input[type=number] {
+    width: 100%; font-size: 16px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px;
+    background: var(--card); color: var(--ink); -webkit-appearance: none; appearance: none; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .three { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+  .entry-preview { font-size: 12px; color: var(--muted); margin-top: 12px; font-family: ui-monospace, Menlo, monospace;
+                   background: var(--paper); border-radius: 8px; padding: 8px 10px; line-height: 1.6; }
+  .primary { width: 100%; margin-top: 14px; border: 0; border-radius: 12px; padding: 14px; font-size: 16px; font-weight: 600; background: var(--brand); color: #fff; }
+  .primary:disabled { opacity: .5; }
+  .msg { font-size: 13px; margin-top: 10px; min-height: 18px; }
+  .msg.ok { color: var(--in); } .msg.err { color: var(--out); }
+  h2 { font-size: 13px; color: var(--muted); font-weight: 500; margin: 4px 2px 8px; }
+  h3 { font-size: 15px; margin: 0 0 10px; }
+  ul.list { list-style: none; margin: 0; padding: 0; }
+  ul.list li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  ul.list li:last-child { border-bottom: 0; }
+  .d { font-size: 15px; } .s { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .a { font-variant-numeric: tabular-nums; font-size: 15px; white-space: nowrap; text-align: right; }
+  .out { color: var(--out); } .in { color: var(--in); } .move { color: var(--move); } .warnc { color: var(--warn); }
+  .big { font-size: 30px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .kpi { background: var(--paper); border-radius: 10px; padding: 10px; }
+  .kpi .s { margin: 0 0 2px; } .kpi b { font-size: 15px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .bar { position: relative; height: 8px; border-radius: 4px; background: #ebe8e1; overflow: hidden; margin-top: 6px; }
+  .bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: var(--in); }
+  .bar i.warn { background: var(--warn); } .bar i.over { background: var(--out); }
+  .bar .tick { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--ink); opacity: .35; }
+  .brow { padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .brow:last-child { border-bottom: 0; }
+  .brow .top { display: flex; justify-content: space-between; font-size: 14px; }
+  .tag { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 6px; background: var(--paper); color: var(--muted); margin-right: 6px; }
+  .note { font-size: 14px; line-height: 1.55; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .note:last-child { border-bottom: 0; }
+  table.t { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.t td, table.t th { padding: 6px 4px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+  table.t th { color: var(--muted); font-weight: 500; }
+  table.t td.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .result { background: var(--paper); border-radius: 10px; padding: 12px; margin-top: 12px; font-size: 14px; line-height: 1.7; }
+  .result b { font-variant-numeric: tabular-nums; }
+  .fine { font-size: 11px; color: var(--muted); line-height: 1.5; margin-top: 8px; }
+  nav.tabbar { position: fixed; left: 0; right: 0; bottom: 0; background: rgba(255,255,255,.96); border-top: 1px solid var(--line);
+               display: grid; grid-template-columns: repeat(5, 1fr); padding-bottom: env(safe-area-inset-bottom); backdrop-filter: blur(8px); }
+  nav.tabbar button { border: 0; background: none; padding: 8px 0 7px; font-size: 11px; color: var(--muted); display: flex; flex-direction: column; align-items: center; gap: 3px; }
+  nav.tabbar button svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  nav.tabbar button.on { color: var(--brand); font-weight: 600; }
+  #login { max-width: 360px; margin: 60px auto; }
+  #login p { font-size: 13px; color: var(--muted); }
+  .hidden { display: none !important; }
+  svg.fan { width: 100%; height: 190px; display: block; }
+</style>
+</head>
+<body>
+
+<section id="login" class="card hidden">
+  <h1 style="margin:0 0 6px;font-size:20px">我的記帳本</h1>
+  <p>請用你在 Supabase 建立的帳號登入。</p>
+  <label class="lbl">Email</label><input id="email" type="email" autocomplete="username">
+  <label class="lbl">密碼</label><input id="password" type="password" autocomplete="current-password">
+  <button class="primary" id="loginBtn">登入</button>
+  <div class="msg err" id="loginMsg"></div>
+</section>
+
+<div id="app" class="hidden">
+  <header>
+    <div class="row"><h1 id="pageTitle">記帳</h1><button id="logoutBtn">登出</button></div>
+    <div class="summary">
+      <div>本月收入<b id="sumIn">—</b></div>
+      <div>本月支出<b id="sumOut">—</b></div>
+      <div>本月結餘<b id="sumNet">—</b></div>
+    </div>
+  </header>
+
+  <main>
+    <!-- 記帳 -->
+    <section id="tab-entry" data-title="記帳">
+      <div class="card">
+        <div class="seg" id="kindSeg">
+          <button data-kind="out" class="on">支出</button><button data-kind="in">收入</button><button data-kind="move">轉帳</button>
+        </div>
+        <div class="amount"><span>$</span><input id="amount" inputmode="decimal" placeholder="0" autocomplete="off"></div>
+        <label class="lbl" id="catLabel">類別</label>
+        <div class="chips" id="cats"></div>
+        <div class="two">
+          <div><label class="lbl" id="fromLabel">付款帳戶</label><select id="fromAcc"></select></div>
+          <div><label class="lbl">日期</label><input id="date" type="date"></div>
+        </div>
+        <label class="lbl">摘要（空白則用類別名稱）</label>
+        <input id="desc" type="text" placeholder="例：午餐便當" maxlength="100">
+        <div class="entry-preview" id="preview"></div>
+        <div class="entry-preview hidden" id="budgetHint"></div>
+        <button class="primary" id="saveBtn">記一筆</button>
+        <div class="msg" id="msg"></div>
+      </div>
+      <h2>最近紀錄</h2>
+      <div class="card" style="padding:4px 14px"><ul class="list" id="recent"><li><span class="s">載入中…</span></li></ul></div>
+    </section>
+
+    <!-- 預算 -->
+    <section id="tab-budget" data-title="預算" class="hidden">
+      <div class="card">
+        <div class="s" id="bMonth">本月</div>
+        <div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:4px">
+          <div class="big" id="bRemain">—</div><div class="s" id="bPerDay"></div>
+        </div>
+        <div class="bar" style="height:10px"><i id="bTotalBar"></i><span class="tick" id="bTimeTick"></span></div>
+        <div class="s" style="margin-top:6px" id="bTotalTxt"></div>
+        <div class="kpis" style="margin-top:12px">
+          <div class="kpi"><div class="s">必要支出</div><b id="bEss">—</b></div>
+          <div class="kpi"><div class="s">彈性支出</div><b id="bFlex">—</b></div>
+        </div>
+      </div>
+      <h2>各類別（直線＝時間進度）</h2>
+      <div class="card" id="bRows" style="padding:4px 14px"></div>
+      <div class="fine">預算在 Supabase 的 budget_defaults 表或電腦 main.py 選項 13 調整。</div>
+    </section>
+
+    <!-- 投資 -->
+    <section id="tab-invest" data-title="投資" class="hidden">
+      <div class="card">
+        <div class="s">投資市值（台幣）</div>
+        <div class="big" id="iMV">—</div>
+        <div class="s" id="iPL"></div>
+        <div class="kpis" style="margin-top:12px">
+          <div class="kpi"><div class="s">淨值</div><b id="iNW">—</b></div>
+          <div class="kpi"><div class="s">投資占總資產</div><b id="iShare">—</b></div>
+        </div>
+      </div>
+      <h2>持股（收盤價每日由排程更新）</h2>
+      <div class="card" style="padding:4px 14px"><ul class="list" id="iList"></ul></div>
+    </section>
+
+    <!-- 晨報 -->
+    <section id="tab-brief" data-title="晨報" class="hidden">
+      <div class="card"><div class="s" id="brDate"></div><h3 id="brTitle" style="margin-top:4px">尚未匯入晨報</h3><ol id="brHigh" style="padding-left:20px;margin:0;line-height:1.6;font-size:14px"></ol></div>
+      <h2>🙋 與我相關</h2>
+      <div class="card" id="brMine" style="padding:4px 14px"></div>
+      <h2>📈 美股收盤</h2>
+      <div class="card"><table class="t" id="brIdx"></table></div>
+      <h2>📅 本週財金日曆</h2>
+      <div class="card"><table class="t" id="brCal"></table></div>
+    </section>
+
+    <!-- 工具 -->
+    <section id="tab-tools" data-title="工具" class="hidden">
+      <div class="seg" id="toolSeg" style="margin-bottom:14px">
+        <button data-tool="tvm" class="on">年金計算</button><button data-tool="loan">房貸攤還</button><button data-tool="retire">退休設算</button>
+      </div>
+
+      <div class="card" id="tool-tvm">
+        <div class="seg" id="tvmSeg"><button data-m="pmt" class="on">每期付款 PMT</button><button data-m="pv">現值 PV</button><button data-m="fv">終值 FV</button></div>
+        <div class="two">
+          <div><label class="lbl">年利率／報酬率（%）</label><input id="tRate" type="number" inputmode="decimal" value="2.2"></div>
+          <div><label class="lbl">年數</label><input id="tYears" type="number" inputmode="decimal" value="30"></div>
+        </div>
+        <div class="two">
+          <div><label class="lbl" id="tALabel">借款金額（現值）</label><input id="tA" type="number" inputmode="decimal" value="10000000"></div>
+          <div><label class="lbl" id="tBLabel">期末金額（沒有填 0）</label><input id="tB" type="number" inputmode="decimal" value="0"></div>
+        </div>
+        <label class="lbl">付款時點</label>
+        <select id="tWhen"><option value="0">期末（一般貸款、定期定額）</option><option value="1">期初（房租、保費）</option></select>
+        <div class="result" id="tvmOut"></div>
+      </div>
+
+      <div class="card hidden" id="tool-loan">
+        <div class="three">
+          <div><label class="lbl">貸款金額</label><input id="lP" type="number" inputmode="decimal" value="10000000"></div>
+          <div><label class="lbl">年利率 %</label><input id="lR" type="number" inputmode="decimal" value="2.2"></div>
+          <div><label class="lbl">年限</label><input id="lY" type="number" inputmode="decimal" value="30"></div>
+        </div>
+        <label class="lbl">寬限期（年，期間只繳利息）</label><input id="lG" type="number" inputmode="decimal" value="0">
+        <div class="result"><table class="t" id="loanOut"></table></div>
+        <div class="fine">本息平均攤還：每月付款固定。本金平均攤還：每月本金固定，前期較重、總利息較少。</div>
+      </div>
+
+      <div class="card hidden" id="tool-retire">
+        <div class="three">
+          <div><label class="lbl">目前年齡</label><input id="rAge" type="number" value="22"></div>
+          <div><label class="lbl">退休年齡</label><input id="rRet" type="number" value="65"></div>
+          <div><label class="lbl">規劃到</label><input id="rEnd" type="number" value="90"></div>
+        </div>
+        <div class="two">
+          <div><label class="lbl">目前可投資資產</label><input id="rAssets" type="number" inputmode="decimal" value="0"></div>
+          <div><label class="lbl">每月投入（收入−支出）</label><input id="rSave" type="number" inputmode="decimal" value="5000"></div>
+        </div>
+        <div class="two">
+          <div><label class="lbl">退休後每月應有收入</label><input id="rNeed" type="number" inputmode="decimal" value="40000"></div>
+          <div><label class="lbl">勞保＋勞退每月（估）</label><input id="rPension" type="number" inputmode="decimal" value="15000"></div>
+        </div>
+        <div class="three">
+          <div><label class="lbl">投入年增 %</label><input id="rGrow" type="number" inputmode="decimal" value="2"></div>
+          <div><label class="lbl">通膨 %</label><input id="rInf" type="number" inputmode="decimal" value="2"></div>
+          <div><label class="lbl">股票 %</label><input id="rStock" type="number" inputmode="decimal" value="60"></div>
+        </div>
+        <div class="two">
+          <div><label class="lbl">債券 %</label><input id="rBond" type="number" inputmode="decimal" value="30"></div>
+          <div><label class="lbl">現金 %</label><input id="rCash" type="number" value="10" disabled></div>
+        </div>
+        <div class="fine" id="rPrefill"></div>
+        <button class="primary" id="rRun">試算＋蒙地卡羅 5,000 次</button>
+        <div class="result hidden" id="rOut"></div>
+        <svg class="fan hidden" id="rFan" viewBox="0 0 340 190" preserveAspectRatio="none"></svg>
+        <div class="fine">金額皆為今日幣值。報酬假設：股票 7%／波動 16%、債券 3%／6%、現金 1.5%／0.5%，每年再平衡。僅為個人試算，不構成投資建議。</div>
+      </div>
+    </section>
+  </main>
+
+  <nav class="tabbar" id="tabbar">
+    <button data-tab="entry" class="on"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>記帳</button>
+    <button data-tab="budget"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4v8l5 5"/></svg>預算</button>
+    <button data-tab="invest"><svg viewBox="0 0 24 24"><path d="M4 18l5-6 4 3 7-9"/><path d="M15 6h5v5"/></svg>投資</button>
+    <button data-tab="brief"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>晨報</button>
+    <button data-tab="tools"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 11h2M12 11h2M8 15h2M12 15h2M16 11v6"/></svg>工具</button>
+  </nav>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="tools.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
