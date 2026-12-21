@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#1f3a34">
+<meta name="theme-color" content="#c3e8f9">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="記帳">
@@ -13,19 +13,21 @@
 <title>我的記帳本</title>
 <style>
   :root {
-    --ink: #1c2421; --muted: #6b736f; --line: #e3e0d8; --paper: #f6f5f1; --card: #ffffff;
-    --brand: #1f3a34; --gold: #b8893d; --out: #b5483a; --in: #2f7a52; --move: #49627a; --warn: #a8741a;
+    /* 天空藍色系：頁首 #C3E8F9（藍 25%＋白 75%），按鈕與選取用深一階的藍，文字用深藍 */
+    --ink: #10242f; --muted: #5b7a8c; --line: #d6ecf8; --paper: #f3fafe; --card: #ffffff;
+    --brand: #0369a1; --sky: #c3e8f9; --sky-ink: #0b3954; --sky-sub: #1d5f86; --sky-bar: #38a3dd;
+    --gold: #b8893d; --out: #b5483a; --in: #2f7a52; --move: #49627a; --warn: #a8741a;
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   body { margin: 0; font-family: -apple-system, "PingFang TC", "Noto Sans TC", sans-serif; background: var(--paper);
          color: var(--ink); padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
-  header { background: var(--brand); color: #f6f5f1; padding: calc(14px + env(safe-area-inset-top)) 18px 16px; }
+  header { background: var(--sky); color: var(--sky-ink); padding: calc(14px + env(safe-area-inset-top)) 18px 16px; }
   header .row { display: flex; justify-content: space-between; align-items: baseline; }
   header h1 { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: .05em; }
-  header button { background: none; border: 0; color: #cfd8d4; font-size: 13px; }
+  header button { background: none; border: 0; color: var(--sky-sub); font-size: 13px; }
   .summary { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 14px; }
-  .summary div { font-size: 11px; color: #a9bab4; }
-  .summary b { display: block; font-size: 17px; color: #fff; font-variant-numeric: tabular-nums; margin-top: 2px; }
+  .summary div { font-size: 11px; color: var(--sky-sub); }
+  .summary b { display: block; font-size: 17px; color: var(--sky-ink); font-variant-numeric: tabular-nums; margin-top: 2px; }
   main { padding: 14px; max-width: 560px; margin: 0 auto; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-bottom: 14px; }
   .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: var(--paper); border-radius: 10px; padding: 3px; }
@@ -61,8 +63,8 @@
   .kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .kpi { background: var(--paper); border-radius: 10px; padding: 10px; }
   .kpi .s { margin: 0 0 2px; } .kpi b { font-size: 15px; white-space: nowrap; font-variant-numeric: tabular-nums; }
-  .bar { position: relative; height: 8px; border-radius: 4px; background: #ebe8e1; overflow: hidden; margin-top: 6px; }
-  .bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: var(--in); }
+  .bar { position: relative; height: 8px; border-radius: 4px; background: #e3f2fb; overflow: hidden; margin-top: 6px; }
+  .bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: var(--sky-bar); }
   .bar i.warn { background: var(--warn); } .bar i.over { background: var(--out); }
   .bar .tick { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--ink); opacity: .35; }
   .brow { padding: 10px 0; border-bottom: 1px solid var(--line); }
@@ -71,6 +73,12 @@
   .tag { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 6px; background: var(--paper); color: var(--muted); margin-right: 6px; }
   .note { font-size: 14px; line-height: 1.55; padding: 8px 0; border-bottom: 1px solid var(--line); }
   .note:last-child { border-bottom: 0; }
+  .news { display: block; padding: 10px 0; border-bottom: 1px solid var(--line); color: var(--ink); text-decoration: none; }
+  .news:last-child { border-bottom: 0; }
+  .news b { font-size: 15px; font-weight: 600; line-height: 1.45; display: block; }
+  .news b::after { content: " ↗"; color: var(--muted); font-weight: 400; }
+  .news span { display: block; font-size: 13px; color: var(--muted); line-height: 1.55; margin-top: 3px; }
+  .region { font-size: 12px; color: var(--muted); padding-top: 12px; }
   table.t { width: 100%; border-collapse: collapse; font-size: 13px; }
   table.t td, table.t th { padding: 6px 4px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
   table.t th { color: var(--muted); font-weight: 500; }
@@ -86,6 +94,22 @@
   #login { max-width: 360px; margin: 60px auto; }
   #login p { font-size: 13px; color: var(--muted); }
   .hidden { display: none !important; }
+  .chips button.add { border-style: dashed; color: var(--muted); }
+  .ghost { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 10px; padding: 8px 12px; font-size: 14px; }
+  .ghost.sm { padding: 5px 10px; font-size: 13px; }
+  .rowbtn { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; border: 0; background: none; padding: 10px 0; text-align: left; color: var(--ink); font: inherit; border-bottom: 1px solid var(--line); }
+  .rowbtn:last-child { border-bottom: 0; }
+  .old { color: var(--warn); }
+  .sheet-bg { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 50; display: flex; align-items: flex-end; justify-content: center; }
+  .sheet { background: var(--card); width: 100%; max-width: 560px; border-radius: 18px 18px 0 0; padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); max-height: 85vh; overflow: auto; }
+  .sheet h3 { margin: 0 0 4px; }
+  .sheet .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 16px; }
+  .sheet .actions button { margin: 0; }
+  .danger { color: var(--out) !important; }
+  .bedit { display: grid; grid-template-columns: 1fr 96px 64px; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+  .bedit input { padding: 8px 10px; font-size: 15px; text-align: right; }
+  .bedit button { border: 1px solid var(--line); background: var(--paper); border-radius: 8px; padding: 7px 0; font-size: 12px; color: var(--ink); }
+  .bedit button.ess { background: var(--brand); color: #fff; border-color: var(--brand); }
   svg.fan { width: 100%; height: 190px; display: block; }
 </style>
 </head>
@@ -138,7 +162,7 @@
     <!-- 預算 -->
     <section id="tab-budget" data-title="預算" class="hidden">
       <div class="card">
-        <div class="s" id="bMonth">本月</div>
+        <div style="display:flex;justify-content:space-between;align-items:center"><div class="s" id="bMonth">本月</div><button class="ghost sm" id="bEditBtn">✎ 編輯預算</button></div>
         <div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:4px">
           <div class="big" id="bRemain">—</div><div class="s" id="bPerDay"></div>
         </div>
@@ -149,24 +173,45 @@
           <div class="kpi"><div class="s">彈性支出</div><b id="bFlex">—</b></div>
         </div>
       </div>
-      <h2>各類別（直線＝時間進度）</h2>
-      <div class="card" id="bRows" style="padding:4px 14px"></div>
-      <div class="fine">預算在 Supabase 的 budget_defaults 表或電腦 main.py 選項 13 調整。</div>
+      <div id="bView">
+        <h2>各類別（直線＝時間進度）</h2>
+        <div class="card" id="bRows" style="padding:4px 14px"></div>
+      </div>
+      <div id="bEdit" class="hidden">
+        <h2>編輯預算</h2>
+        <div class="card">
+          <div class="seg" id="bScope"><button data-scope="default" class="on">每月預設</button><button data-scope="month">只改本月</button></div>
+          <div class="fine" id="bScopeTip">修改後每個月都適用。</div>
+          <div class="bedit s" style="border:0;padding-bottom:0"><span>類別</span><span style="text-align:right">金額</span><span style="text-align:center">類型</span></div>
+          <div id="bEditRows"></div>
+          <div class="s" id="bEditTotal" style="margin-top:10px"></div>
+          <div class="two" style="margin-top:6px"><button class="ghost" id="bCancel">取消</button><button class="primary" id="bSave" style="margin:0">儲存</button></div>
+          <div class="msg" id="bMsg"></div>
+        </div>
+        <div class="fine">點「必要／彈性」切換類型。必要支出會用來計算緊急預備金。</div>
+      </div>
     </section>
 
-    <!-- 投資 -->
-    <section id="tab-invest" data-title="投資" class="hidden">
+    <!-- 資產 -->
+    <section id="tab-invest" data-title="資產" class="hidden">
       <div class="card">
-        <div class="s">投資市值（台幣）</div>
-        <div class="big" id="iMV">—</div>
-        <div class="s" id="iPL"></div>
+        <div class="s">淨值（資產 − 負債）</div>
+        <div class="big" id="iNW">—</div>
         <div class="kpis" style="margin-top:12px">
-          <div class="kpi"><div class="s">淨值</div><b id="iNW">—</b></div>
-          <div class="kpi"><div class="s">投資占總資產</div><b id="iShare">—</b></div>
+          <div class="kpi"><div class="s">現金與存款</div><b id="iCash">—</b></div>
+          <div class="kpi"><div class="s">信用卡與貸款</div><b id="iDebt">—</b></div>
         </div>
       </div>
-      <h2>持股（收盤價每日由排程更新）</h2>
-      <div class="card" style="padding:4px 14px"><ul class="list" id="iList"></ul></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin:4px 2px 8px"><h2 style="margin:0">帳戶（點一下對帳）</h2><button class="ghost sm" id="accAddBtn">＋ 新增帳戶</button></div>
+      <div class="card" style="padding:0 14px" id="accList"></div>
+      <div class="fine" style="margin:-6px 2px 14px">超過 30 天沒對帳會標黃色。對帳：輸入銀行 App 上的實際餘額，差額自動記為其他收入／其他支出。</div>
+      <h2>投資（收盤價每日由排程更新）</h2>
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:baseline"><div class="s">投資市值（台幣）</div><div class="s" id="iShare"></div></div>
+        <div class="big" id="iMV" style="font-size:24px">—</div>
+        <div class="s" id="iPL"></div>
+        <ul class="list" id="iList" style="margin-top:6px"></ul>
+      </div>
     </section>
 
     <!-- 晨報 -->
@@ -174,6 +219,8 @@
       <div class="card"><div class="s" id="brDate"></div><h3 id="brTitle" style="margin-top:4px">尚未匯入晨報</h3><ol id="brHigh" style="padding-left:20px;margin:0;line-height:1.6;font-size:14px"></ol></div>
       <h2>🙋 與我相關</h2>
       <div class="card" id="brMine" style="padding:4px 14px"></div>
+      <div id="brSecWrap" class="hidden"><h2>📰 各地區新聞（點標題看原文）</h2>
+      <div class="card" id="brSec" style="padding:4px 14px"></div></div>
       <h2>📈 美股收盤</h2>
       <div class="card"><table class="t" id="brIdx"></table></div>
       <h2>📅 本週財金日曆</h2>
@@ -247,7 +294,7 @@
   <nav class="tabbar" id="tabbar">
     <button data-tab="entry" class="on"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>記帳</button>
     <button data-tab="budget"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4v8l5 5"/></svg>預算</button>
-    <button data-tab="invest"><svg viewBox="0 0 24 24"><path d="M4 18l5-6 4 3 7-9"/><path d="M15 6h5v5"/></svg>投資</button>
+    <button data-tab="invest"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/></svg>資產</button>
     <button data-tab="brief"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>晨報</button>
     <button data-tab="tools"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 11h2M12 11h2M8 15h2M12 15h2M16 11v6"/></svg>工具</button>
   </nav>
@@ -256,6 +303,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
 <script src="tools.js"></script>
+<div id="sheetRoot"></div>
 <script src="app.js"></script>
 </body>
 </html>

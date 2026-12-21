@@ -55,6 +55,94 @@
   document.querySelectorAll("#tabbar button").forEach((b) => (b.onclick = () => openTab(b.dataset.tab)));
   window.addEventListener("hashchange", () => openTab(location.hash.slice(1)));
 
+  // ================= 底部彈出視窗 =================
+  function sheet(title, bodyHtml, opts = {}) {
+    return new Promise((resolve) => {
+      const root = $("sheetRoot");
+      root.innerHTML = `<div class="sheet-bg"><div class="sheet"><h3>${esc(title)}</h3>${opts.sub ? `<div class="s">${esc(opts.sub)}</div>` : ""}
+        <div id="shBody">${bodyHtml}</div><div class="msg err" id="shMsg"></div>
+        <div class="actions"><button class="ghost" id="shCancel">取消</button><button class="primary" id="shOk">${esc(opts.ok || "確定")}</button></div></div></div>`;
+      const close = (v) => { root.innerHTML = ""; resolve(v); };
+      root.querySelector(".sheet-bg").onclick = (e) => { if (e.target.classList.contains("sheet-bg")) close(null); };
+      $("shCancel").onclick = () => close(null);
+      $("shOk").onclick = async () => {
+        $("shOk").disabled = true;
+        try { const v = await opts.submit(); close(v ?? true); }
+        catch (e) { $("shMsg").textContent = e.message || String(e); $("shOk").disabled = false; }
+      };
+      if (opts.init) opts.init();
+      const first = root.querySelector("input"); if (first) setTimeout(() => first.focus(), 50);
+    });
+  }
+  async function rpc(name, args) {
+    const { data, error } = await sb.rpc(name, args);
+    if (error) throw new Error(error.message);
+    return data;
+  }
+  async function refreshAccounts() { await loadAccounts(); renderEntry(); loaded.invest = false; }
+
+  const KINDS = {
+    bank: "銀行帳戶", epay: "電子支付（LINE Pay、街口…）", cash: "現金／零錢包", credit: "信用卡", loan: "貸款",
+  };
+  async function addAccountSheet(defaultKind) {
+    const opts = Object.entries(KINDS).map(([k, v]) => `<option value="${k}" ${k === defaultKind ? "selected" : ""}>${v}</option>`).join("");
+    return sheet("新增帳戶", `
+      <label class="lbl">類型</label><select id="naKind">${opts}</select>
+      <label class="lbl">名稱</label><input id="naName" type="text" placeholder="例：中國信託、LINE Pay" maxlength="30">
+      <label class="lbl" id="naOpenLbl">目前餘額</label><input id="naOpen" type="number" inputmode="decimal" placeholder="0">
+      <div class="fine">會記一筆期初分錄（對方科目：期初淨值），之後的餘額就從這裡開始算。</div>`, {
+      ok: "新增",
+      init: () => { const f = () => { $("naOpenLbl").textContent = ["credit", "loan"].includes($("naKind").value) ? "目前欠款" : "目前餘額"; }; $("naKind").onchange = f; f(); },
+      submit: async () => {
+        const code = await rpc("add_account", { p_kind: $("naKind").value, p_name: $("naName").value, p_opening: parseFloat($("naOpen").value) || 0 });
+        await refreshAccounts(); return code;
+      },
+    });
+  }
+  async function addCategorySheet(kindKey) {
+    const isExp = kindKey === "out";
+    return sheet(isExp ? "新增費用類別" : "新增收入類別", `
+      <label class="lbl">名稱</label><input id="ncName" type="text" placeholder="${isExp ? "例：飲料、社團" : "例：家教、接案"}" maxlength="20">
+      ${isExp ? `<label class="lbl">每月預算（可空白，之後在預算頁設定）</label><input id="ncBudget" type="number" inputmode="decimal" placeholder="0">` : ""}`, {
+      ok: "新增",
+      submit: async () => {
+        const code = await rpc("add_account", { p_kind: isExp ? "expense" : "income", p_name: $("ncName").value, p_opening: 0 });
+        const b = isExp ? parseFloat($("ncBudget").value) : NaN;
+        if (b > 0) await rpc("set_budget", { p_code: code, p_amount: b, p_priority: "flexible", p_month: null });
+        await refreshAccounts(); selectedCat = code; renderEntry(); loadBudget(); return code;
+      },
+    });
+  }
+  async function manageAccountSheet(acc) {
+    let action = "rename";
+    return sheet(acc.name, `
+      <div class="seg" id="maSeg"><button data-a="rename" class="on">改名</button><button data-a="off">停用</button></div>
+      <div id="maRename"><label class="lbl">新名稱</label><input id="maName" type="text" value="${esc(acc.name)}" maxlength="30"></div>
+      <div id="maOff" class="hidden"><p class="s" style="line-height:1.6">停用後不會出現在選單裡，過去的帳和報表都會保留。之後用同樣的名稱新增，就會重新啟用。</p></div>`, {
+      sub: "代碼 " + acc.code, ok: "確定",
+      init: () => document.querySelectorAll("#maSeg button").forEach((b) => (b.onclick = () => {
+        action = b.dataset.a;
+        document.querySelectorAll("#maSeg button").forEach((x) => x.classList.toggle("on", x === b));
+        $("maRename").classList.toggle("hidden", action !== "rename"); $("maOff").classList.toggle("hidden", action !== "off");
+      })),
+      submit: async () => {
+        if (action === "rename") await rpc("rename_account", { p_code: acc.code, p_name: $("maName").value });
+        else await rpc("set_account_active", { p_code: acc.code, p_active: false });
+        await refreshAccounts(); loadBudget();
+      },
+    });
+  }
+  // 長按（0.6 秒）
+  function onLongPress(el, fn) {
+    let t = null, fired = false;
+    const start = () => { fired = false; t = setTimeout(() => { fired = true; fn(); }, 600); };
+    const cancel = () => clearTimeout(t);
+    el.addEventListener("touchstart", start, { passive: true }); el.addEventListener("mousedown", start);
+    ["touchend", "touchmove", "mouseup", "mouseleave"].forEach((ev) => el.addEventListener(ev, cancel));
+    el.addEventListener("contextmenu", (e) => { e.preventDefault(); cancel(); if (!fired) { fired = true; fn(); } });
+    el.addEventListener("click", (e) => { if (fired) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+  }
+
   // ================= 記帳 =================
   const byCode = (c) => accounts.find((a) => a.code === c);
   const MODES = {
@@ -75,7 +163,7 @@
   function renderEntry() {
     const m = MODES[kind];
     document.querySelectorAll("#kindSeg button").forEach((b) => b.classList.toggle("on", b.dataset.kind === kind));
-    $("catLabel").textContent = m.catLabel; $("fromLabel").textContent = m.fromLabel;
+    $("catLabel").textContent = m.catLabel + "（長按可改名或停用）"; $("fromLabel").textContent = m.fromLabel;
     const cats = accounts.filter(m.cats);
     if (!cats.some((c) => c.code === selectedCat)) selectedCat = cats[0] ? cats[0].code : null;
     $("cats").innerHTML = "";
@@ -84,12 +172,18 @@
       b.textContent = c.name.split("/")[0];
       b.className = c.code === selectedCat ? "on" : "";
       b.onclick = () => { selectedCat = c.code; renderEntry(); };
+      onLongPress(b, () => manageAccountSheet(c));
       $("cats").appendChild(b);
     });
+    const add = document.createElement("button");
+    add.className = "add"; add.textContent = "＋ 新增";
+    add.onclick = () => (kind === "move" ? addAccountSheet("bank") : addCategorySheet(kind));
+    $("cats").appendChild(add);
     const prev = $("fromAcc").value;
     $("fromAcc").innerHTML = "";
     accounts.filter(m.accs).forEach((a) => { const o = new Option(a.name, a.code); $("fromAcc").appendChild(o); });
-    if ([...$("fromAcc").options].some((o) => o.value === prev)) $("fromAcc").value = prev;
+    $("fromAcc").appendChild(new Option("＋ 新增帳戶…", "__new"));
+    if ([...$("fromAcc").options].some((o) => o.value === prev && prev !== "__new")) $("fromAcc").value = prev;
     preview();
   }
   const currentLines = () => (selectedCat ? MODES[kind].lines(selectedCat, $("fromAcc").value) : null);
@@ -107,7 +201,14 @@
     } else $("budgetHint").classList.add("hidden");
   }
   document.querySelectorAll("#kindSeg button").forEach((b) => (b.onclick = () => { kind = b.dataset.kind; renderEntry(); }));
-  $("amount").oninput = preview; $("fromAcc").onchange = preview;
+  $("amount").oninput = preview;
+  $("fromAcc").onchange = async () => {
+    if ($("fromAcc").value === "__new") {
+      const code = await addAccountSheet(kind === "in" ? "bank" : "epay");
+      $("fromAcc").value = typeof code === "string" ? code : $("fromAcc").options[0].value;
+    }
+    preview();
+  };
 
   function setMsg(text, isErr) { $("msg").textContent = text; $("msg").className = "msg " + (isErr ? "err" : "ok"); }
   $("saveBtn").onclick = async () => {
@@ -191,6 +292,50 @@
         <div class="s">${money(a)} / ${money(b)}　${b ? pct(u, 0) : "未設預算"}</div></div>`;
     }).join("");
   }
+  // ---- 編輯預算 ----
+  let bScope = "default", bEditState = [];
+  $("bEditBtn").onclick = () => openBudgetEdit();
+  $("bCancel").onclick = () => closeBudgetEdit();
+  document.querySelectorAll("#bScope button").forEach((b) => (b.onclick = () => {
+    bScope = b.dataset.scope;
+    document.querySelectorAll("#bScope button").forEach((x) => x.classList.toggle("on", x === b));
+    $("bScopeTip").textContent = bScope === "default" ? "修改後每個月都適用。" : `只改 ${new Date().getMonth() + 1} 月，下個月會回到每月預設。`;
+  }));
+  function openBudgetEdit() {
+    const exp = accounts.filter((a) => a.type === "expense" && a.code !== "5110");
+    bEditState = exp.map((a) => {
+      const r = budgetRows.find((x) => x.code === a.code);
+      return { code: a.code, name: a.name, amount: r ? Number(r.budget) : 0, priority: r ? r.priority : "flexible", orig: r ? Number(r.budget) : 0, origP: r ? r.priority : "flexible" };
+    });
+    $("bEditRows").innerHTML = bEditState.map((r, i) => `<div class="bedit"><span>${esc(r.name)}</span>
+      <input type="number" inputmode="decimal" data-i="${i}" value="${r.amount || ""}" placeholder="0">
+      <button data-p="${i}" class="${r.priority === "essential" ? "ess" : ""}">${r.priority === "essential" ? "必要" : "彈性"}</button></div>`).join("");
+    $("bEditRows").querySelectorAll("input").forEach((el) => (el.oninput = () => { bEditState[el.dataset.i].amount = parseFloat(el.value) || 0; editTotal(); }));
+    $("bEditRows").querySelectorAll("button").forEach((el) => (el.onclick = () => {
+      const r = bEditState[el.dataset.p]; r.priority = r.priority === "essential" ? "flexible" : "essential";
+      el.textContent = r.priority === "essential" ? "必要" : "彈性"; el.classList.toggle("ess", r.priority === "essential"); editTotal();
+    }));
+    editTotal(); $("bMsg").textContent = "";
+    $("bView").classList.add("hidden"); $("bEdit").classList.remove("hidden"); $("bEditBtn").classList.add("hidden");
+  }
+  function editTotal() {
+    const t = (p) => bEditState.filter((r) => !p || r.priority === p).reduce((s, r) => s + r.amount, 0);
+    $("bEditTotal").textContent = `合計 ${money(t())}（必要 ${money(t("essential"))}、彈性 ${money(t("flexible"))}）`;
+  }
+  function closeBudgetEdit() { $("bView").classList.remove("hidden"); $("bEdit").classList.add("hidden"); $("bEditBtn").classList.remove("hidden"); }
+  $("bSave").onclick = async () => {
+    const changed = bEditState.filter((r) => r.amount !== r.orig || r.priority !== r.origP);
+    if (!changed.length) return closeBudgetEdit();
+    $("bSave").disabled = true; $("bMsg").className = "msg"; $("bMsg").textContent = "儲存中…";
+    try {
+      for (const r of changed) {
+        await rpc("set_budget", { p_code: r.code, p_amount: r.amount, p_priority: r.priority, p_month: bScope === "month" ? today() : null });
+      }
+      await loadBudget(); closeBudgetEdit(); preview();
+    } catch (e) { $("bMsg").className = "msg err"; $("bMsg").textContent = "儲存失敗：" + e.message; }
+    $("bSave").disabled = false;
+  };
+
   function setBar(el, u, timePct) {
     el.style.width = Math.min(u, 1) * 100 + "%";
     el.className = u > 1 ? "over" : u > timePct + 0.1 ? "warn" : "";
@@ -199,20 +344,42 @@
   // ================= 投資 =================
   async function loadInvest() {
     loaded.invest = true;
-    const [{ data: h, error }, { data: bal }] = await Promise.all([
-      sb.from("v_holding_values").select("*").order("account_code"),
-      sb.rpc("account_balances"),
+    const [ov, hv, bal] = await Promise.all([
+      sb.rpc("account_overview"), sb.from("v_holding_values").select("*").order("account_code"), sb.rpc("account_balances"),
     ]);
-    if (error) { $("iList").innerHTML = `<li class="s">讀取失敗：${esc(error.message)}</li>`; return; }
-    const mv = h.reduce((s, x) => s + Number(x.market_value ?? x.cost), 0);
-    const cost = h.reduce((s, x) => s + Number(x.cost), 0);
+    if (ov.error) { $("accList").innerHTML = `<div class="note">讀取失敗：${esc(ov.error.message)}（是否已執行 06_manage.sql？）</div>`; return; }
+    const accs = ov.data.filter((a) => a.is_active || Number(a.balance) !== 0);
+    const cash = accs.filter((a) => a.type === "asset").reduce((s, a) => s + Number(a.balance), 0);
+    const debt = accs.filter((a) => a.type === "liability").reduce((s, a) => s + Number(a.balance), 0);
+    $("iCash").textContent = money(cash); $("iDebt").textContent = money(debt);
+    const now = new Date(today());
+    const row = (a) => {
+      const days = a.last_recon ? Math.round((now - new Date(a.last_recon)) / 864e5) : null;
+      const b = Number(a.balance), unused = !a.last_recon && b === 0;
+      const recon = a.last_recon ? `上次對帳 ${a.last_recon.slice(5).replace("-", "/")}${days > 30 ? `（${days} 天前）` : ""}` : unused ? "尚未使用" : "尚未對帳";
+      const neg = (a.type === "liability" && b > 0) || (a.type === "asset" && b < 0);
+      return `<button class="rowbtn" data-code="${a.code}"><div><div class="d">${esc(a.name)}${a.is_active ? "" : ' <span class="tag">已停用</span>'}</div>
+        <div class="s ${!unused && (!a.last_recon || days > 30) ? "old" : ""}">${recon}</div></div>
+        <div class="a ${neg ? "out" : ""}">${neg ? "−" : ""}${money(Math.abs(b))}</div></button>`;
+    };
+    const assets = accs.filter((a) => a.type === "asset"), liabs = accs.filter((a) => a.type === "liability");
+    $("accList").innerHTML = `<div class="s" style="padding-top:10px">現金與存款</div>${assets.map(row).join("")}`
+      + (liabs.length ? `<div class="s" style="padding-top:10px">信用卡與貸款</div>${liabs.map(row).join("")}` : "");
+    $("accList").querySelectorAll(".rowbtn").forEach((el) => {
+      const a = accs.find((x) => x.code === el.dataset.code);
+      el.onclick = () => reconcileSheet(a);
+      onLongPress(el, () => manageAccountSheet(a));
+    });
+
+    const h = hv.data || [];
+    const mv = h.reduce((s, x) => s + Number(x.market_value ?? x.cost), 0), cost = h.reduce((s, x) => s + Number(x.cost), 0);
     $("iMV").textContent = money(mv);
     $("iPL").innerHTML = h.length ? `成本 ${money(cost)}　未實現 <b class="${mv >= cost ? "in" : "out"}">${mv >= cost ? "+" : "−"}${money(Math.abs(mv - cost)).slice(1)}（${pct((mv - cost) / (cost || 1))}）</b>` : "還沒有持股：在電腦執行 main.py → 15 新增持股、16 買進";
-    if (bal) {
-      const A = bal.filter((b) => b.type === "asset").reduce((s, b) => s + Number(b.balance), 0);
-      const L = bal.filter((b) => b.type === "liability").reduce((s, b) => s + Number(b.balance), 0);
+    if (bal.data) {
+      const A = bal.data.filter((b) => b.type === "asset").reduce((s, b) => s + Number(b.balance), 0);
+      const L = bal.data.filter((b) => b.type === "liability").reduce((s, b) => s + Number(b.balance), 0);
       $("iNW").textContent = money(A - L);
-      $("iShare").textContent = A ? pct(mv / A, 0) : "—";
+      $("iShare").textContent = A ? `占總資產 ${pct(mv / A, 0)}` : "";
     }
     $("iList").innerHTML = h.map((x) => {
       const up = Number(x.unrealized) >= 0;
@@ -220,19 +387,53 @@
         <div class="s">${fmt(x.shares)} 股 × ${x.close ? fmt(x.close, 2) + " " + x.currency : "尚無股價"}${x.price_date ? "　" + x.price_date.slice(5) : ""}</div></div>
         <div class="a"><div>${x.market_value != null ? money(x.market_value) : "—"}</div>
         <div class="s ${up ? "in" : "out"}">${x.unrealized != null ? (up ? "+" : "−") + fmt(Math.abs(x.unrealized)) : ""}</div></div></li>`;
-    }).join("") || '<li><span class="s">沒有持股</span></li>';
+    }).join("");
+  }
+  $("accAddBtn").onclick = async () => { if (await addAccountSheet("bank")) loadInvest(); };
+
+  function reconcileSheet(a) {
+    const isL = a.type === "liability";
+    return sheet("對帳：" + a.name, `
+      <div class="kpis" style="margin-top:10px"><div class="kpi"><div class="s">帳上${isL ? "欠款" : "餘額"}</div><b>${money(a.balance)}</b></div>
+      <div class="kpi"><div class="s">上次對帳</div><b>${a.last_recon ? a.last_recon.slice(5).replace("-", "/") : "—"}</b></div></div>
+      <label class="lbl">${isL ? "銀行 App 顯示的目前欠款" : "銀行 App 顯示的實際餘額"}</label>
+      <input id="rcActual" type="number" inputmode="decimal" placeholder="${Number(a.balance)}">
+      <label class="lbl">對帳日期</label><input id="rcDate" type="date" value="${today()}">
+      <div class="entry-preview" id="rcPrev">輸入後會顯示差額</div>
+      <div class="fine">有差額時會自動記一筆「對帳調整」：${isL ? "欠款變多記其他支出、變少記其他收入" : "錢變少記其他支出、變多記其他收入"}。常見原因：漏記的小額消費、利息、手續費。</div>`, {
+      ok: "完成對帳",
+      init: () => { $("rcActual").oninput = () => {
+        const v = parseFloat($("rcActual").value); if (isNaN(v)) { $("rcPrev").textContent = "輸入後會顯示差額"; return; }
+        const d = v - Number(a.balance);
+        $("rcPrev").innerHTML = d === 0 ? "✓ 和帳上一致，只會記下對帳日期" : `差額 <b class="${(d > 0) !== isL ? "in" : "out"}">${d > 0 ? "+" : "−"}${money(Math.abs(d)).slice(1)}</b>　→ 記為${(d > 0) !== isL ? "其他收入" : "其他支出"}`;
+      }; },
+      submit: async () => {
+        const v = parseFloat($("rcActual").value);
+        if (isNaN(v)) throw new Error("請輸入實際餘額");
+        await rpc("reconcile_account", { p_code: a.code, p_actual: v, p_date: $("rcDate").value || today() });
+        loadInvest(); loadRecent(); loadSummary(); loadBudget();
+      },
+    });
   }
 
   // ================= 晨報 =================
   async function loadBrief() {
     loaded.brief = true;
     const { data, error } = await sb.from("market_briefs").select("*").order("brief_date", { ascending: false }).limit(1);
-    if (error || !data.length) { $("brMine").innerHTML = `<div class="note s">${error ? esc(error.message) : "在電腦執行 python brief_import.py 晨報.eml 匯入"}</div>`; return; }
+    if (error || !data.length) { $("brMine").innerHTML = `<div class="note s">${error ? esc(error.message) : "晨報每天早上由排程自動匯入（約 08:30 後）"}</div>`; return; }
     const b = data[0];
     $("brDate").textContent = b.brief_date; $("brTitle").textContent = b.title.split("｜")[0];
     $("brHigh").innerHTML = b.highlights.map((h) => `<li>${esc(h)}</li>`).join("");
     $("brMine").innerHTML = (b.personal.length ? b.personal : [{ tag: "—", text: "今天的重點和你的帳沒有直接關聯。" }])
       .map((n) => `<div class="note"><span class="tag">${esc(n.tag)}</span>${esc(n.text)}</div>`).join("");
+    const secs = (b.sections || []).filter((x) => x.items && x.items.length);
+    $("brSecWrap").classList.toggle("hidden", !secs.length);
+    const safeUrl = (u) => (/^https?:\/\//i.test(u || "") ? u : null);
+    $("brSec").innerHTML = secs.map((sec) => `<div class="region">${esc(sec.region)}</div>` + sec.items.map((it) => {
+      const u = safeUrl(it.url);
+      const inner = `<b>${esc(it.title)}</b>${it.summary ? `<span>${esc(it.summary)}</span>` : ""}`;
+      return u ? `<a class="news" href="${esc(u)}" target="_blank" rel="noopener">${inner}</a>` : `<div class="news">${inner}</div>`;
+    }).join("")).join("");
     $("brIdx").innerHTML = "<tr><th>指數</th><th>收盤</th><th>漲跌幅</th></tr>" + b.indices.map((x) =>
       `<tr><td>${esc(x.name)}</td><td class="n">${esc(x.close)}</td><td class="n ${x.pct.startsWith("-") || x.pct.startsWith("−") ? "out" : "in"}">${esc(x.pct)}</td></tr>`).join("");
     $("brCal").innerHTML = "<tr><th>時間</th><th>事件</th><th>預期</th></tr>" + b.calendar.map((c) =>
@@ -347,7 +548,7 @@
     const line = (arr) => arr.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join("");
     const area = line(mc.bands[90]) + mc.bands[10].map((v, i) => `L${x(n - 1 - i).toFixed(1)},${y(mc.bands[10][n - 1 - i]).toFixed(1)}`).join("") + "Z";
     const ri = p.retireAge - p.age, unit = [1e4, "萬"];
-    let g = `<path d="${area}" fill="#2f7a52" opacity=".15"/><path d="${line(mc.bands[50])}" stroke="#1f3a34" stroke-width="2" fill="none"/>`;
+    let g = `<path d="${area}" fill="#38a3dd" opacity=".22"/><path d="${line(mc.bands[50])}" stroke="#0369a1" stroke-width="2" fill="none"/>`;
     g += `<line x1="${x(ri)}" x2="${x(ri)}" y1="${pad.t}" y2="${H - pad.b}" stroke="#b8893d" stroke-dasharray="3 3"/>`;
     g += `<text x="${x(ri) + 3}" y="${pad.t + 10}" font-size="10" fill="#b8893d">退休</text>`;
     [0, 0.5, 1].forEach((f) => { g += `<text x="${pad.l - 4}" y="${y(max * f) + 3}" font-size="9" text-anchor="end" fill="#6b736f">${fmt(max * f / unit[0])}${unit[1]}</text>`; });
