@@ -1,6 +1,8 @@
 """晨報匯入：把「全球金融市場晨報」的重點放進記帳本，並產生「與我相關」
 
 用法：
+    python brief_import.py --from-repo    # 匯入 briefs/ 資料夾裡還沒匯入的 JSON（GitHub Actions 自動執行）
+    python brief_import.py 晨報.json       # 晨報排程任務存到 GitHub 的檔案
     python brief_import.py 晨報.eml       # Gmail → 開啟晨報 → ⋮ → 下載郵件
     python brief_import.py 晨報.html
 
@@ -87,6 +89,32 @@ def parse_brief(h: str) -> dict:
         raise ValueError("找不到「今日三大重點」，這可能不是晨報的 HTML")
     return {"brief_date": brief_date, "title": title, "highlights": highlights,
             "calendar": calendar, "indices": indices, "full_text": _text(h)}
+
+
+def parse_json(path: str | Path) -> dict:
+    """讀取晨報排程任務存到 GitHub 的 briefs/YYYY-MM-DD.json（格式見 briefs/README.md）。"""
+    import json
+    d = json.loads(Path(path).read_text(encoding="utf-8"))
+    if d.get("version") != 1 or not d.get("highlights"):
+        raise ValueError(f"{path} 不是晨報 JSON（缺少 version 或 highlights）")
+    brief_date = date.fromisoformat(d["date"])
+    sections = []
+    for sec in d.get("sections") or []:
+        items = [{"title": str(i.get("title", "")).strip(), "summary": str(i.get("summary", "")).strip(),
+                  "url": str(i.get("url", "")).strip()} for i in sec.get("items") or [] if i.get("title")]
+        if items:
+            sections.append({"region": str(sec.get("region", "")).strip(), "items": items})
+    calendar = [{"when": str(c.get("when", "")), "region": str(c.get("region", "")), "event": str(c.get("event", "")),
+                 "prev": str(c.get("prev", "—") or "—"), "consensus": str(c.get("consensus", "—") or "—")}
+                for c in d.get("calendar") or []]
+    indices = [{"name": str(x.get("name", "")), "close": str(x.get("close", "—")), "change": str(x.get("change", "—")),
+                "pct": str(x.get("pct", "—"))} for x in d.get("indices") or []]
+    text = " ".join([d.get("title", ""), *d["highlights"]]
+                    + [i["title"] + " " + i["summary"] for sec in sections for i in sec["items"]]
+                    + [c["event"] for c in calendar])
+    return {"brief_date": brief_date, "title": d.get("title") or f"全球金融市場晨報｜{brief_date:%Y/%m/%d}",
+            "highlights": [str(h) for h in d["highlights"]][:5], "calendar": calendar, "indices": indices,
+            "sections": sections, "full_text": text}
 
 
 # ---------------------------------------------------------------------
@@ -191,17 +219,29 @@ def personal_notes(conn, parsed: dict) -> list[dict]:
     return notes
 
 
+def _has_sections(conn) -> bool:
+    return conn.execute(
+        "select 1 from information_schema.columns where table_name = 'market_briefs' and column_name = 'sections'"
+    ).fetchone() is not None
+
+
 def save_brief(conn: psycopg.Connection, parsed: dict, notes: list[dict]) -> None:
+    cols = ["brief_date", "title", "highlights", "calendar", "indices", "personal"]
+    vals = [parsed["brief_date"], parsed["title"], Jsonb(parsed["highlights"]),
+            Jsonb(parsed["calendar"]), Jsonb(parsed["indices"]), Jsonb(notes)]
+    if _has_sections(conn):          # 07_brief_sections.sql 執行後才有這個欄位
+        cols.append("sections")
+        vals.append(Jsonb(parsed.get("sections", [])))
+    sets = ", ".join(f"{c} = excluded.{c}" for c in cols[1:])
     conn.execute(
-        """insert into market_briefs (brief_date, title, highlights, calendar, indices, personal)
-           values (%s, %s, %s, %s, %s, %s)
-           on conflict (brief_date) do update
-              set title = excluded.title, highlights = excluded.highlights,
-                  calendar = excluded.calendar, indices = excluded.indices,
-                  personal = excluded.personal, created_at = now()""",
-        (parsed["brief_date"], parsed["title"], Jsonb(parsed["highlights"]),
-         Jsonb(parsed["calendar"]), Jsonb(parsed["indices"]), Jsonb(notes)),
+        f"""insert into market_briefs ({", ".join(cols)}) values ({", ".join(["%s"] * len(cols))})
+            on conflict (brief_date) do update set {sets}, created_at = now()""",
+        vals,
     )
+
+
+def imported_dates(conn) -> set:
+    return {r["brief_date"] for r in conn.execute("select brief_date from market_briefs").fetchall()}
 
 
 def latest_brief(conn) -> dict | None:
