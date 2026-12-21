@@ -94,6 +94,12 @@
   #login { max-width: 360px; margin: 60px auto; }
   #login p { font-size: 13px; color: var(--muted); }
   .hidden { display: none !important; }
+  .seg.sm5 button { font-size: 13px; padding: 8px 0; }
+  table.t tr.sel td { background: #e8f5fc; font-weight: 600; }
+  table.t tr.click { cursor: pointer; }
+  .switch { width: 42px; height: 24px; border-radius: 12px; border: 0; background: #d5dde2; position: relative; flex: none; }
+  .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: left .15s; }
+  .switch.on { background: var(--brand); } .switch.on::after { left: 21px; }
   .chips button.add { border-style: dashed; color: var(--muted); }
   .ghost { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 10px; padding: 8px 12px; font-size: 14px; }
   .ghost.sm { padding: 5px 10px; font-size: 13px; }
@@ -207,7 +213,7 @@
       <div class="fine" style="margin:-6px 2px 14px">超過 30 天沒對帳會標黃色。對帳：輸入銀行 App 上的實際餘額，差額自動記為其他收入／其他支出。</div>
       <h2>投資（收盤價每日由排程更新）</h2>
       <div class="card">
-        <div style="display:flex;justify-content:space-between;align-items:baseline"><div class="s">投資市值（台幣）</div><div class="s" id="iShare"></div></div>
+        <div style="display:flex;justify-content:space-between;align-items:center"><div class="s">投資市值（台幣）<span id="iShare"></span></div><button class="ghost sm" id="invAddBtn">＋ 新增投資</button></div>
         <div class="big" id="iMV" style="font-size:24px">—</div>
         <div class="s" id="iPL"></div>
         <ul class="list" id="iList" style="margin-top:6px"></ul>
@@ -228,12 +234,102 @@
     </section>
 
     <!-- 工具 -->
-    <section id="tab-tools" data-title="工具" class="hidden">
-      <div class="seg" id="toolSeg" style="margin-bottom:14px">
-        <button data-tool="tvm" class="on">年金計算</button><button data-tool="loan">房貸攤還</button><button data-tool="retire">退休設算</button>
+    <section id="tab-tools" data-title="規劃" class="hidden">
+      <div class="seg sm5" id="toolSeg" style="margin-bottom:14px">
+        <button data-tool="plan" class="on">總覽</button><button data-tool="goals">目標</button><button data-tool="ins">保險</button><button data-tool="track">追蹤</button><button data-tool="calc">計算機</button>
       </div>
 
-      <div class="card" id="tool-tvm">
+      <!-- 總覽 -->
+      <div id="tool-plan">
+        <div class="card" id="pfCard">
+          <div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">基本設定</h3><button class="ghost sm" id="pfEditBtn">✎ 編輯</button></div>
+          <div class="s" id="pfSummary" style="line-height:1.7;margin-top:6px">載入中…</div>
+          <div id="pfForm" class="hidden">
+            <div class="three">
+              <div><label class="lbl">出生年（西元）</label><input id="pf_birth_year" type="number"></div>
+              <div><label class="lbl">開始工作</label><input id="pf_work_start_age" type="number"></div>
+              <div><label class="lbl">退休年齡</label><input id="pf_work_end_age" type="number"></div>
+            </div>
+            <div class="three">
+              <div><label class="lbl">規劃到幾歲</label><input id="pf_end_age" type="number"></div>
+              <div><label class="lbl">年薪成長 %</label><input id="pf_salary_growth" type="number" inputmode="decimal" data-pct="1"></div>
+              <div><label class="lbl">年終月數</label><input id="pf_bonus_months" type="number" inputmode="decimal"></div>
+            </div>
+            <label class="lbl">比較的月薪情境（每月實領，用逗號分隔）</label><input id="pf_salary_scenarios" type="text">
+            <div class="two">
+              <div><label class="lbl">工作期間每月生活支出</label><input id="pf_living_month" type="number" inputmode="decimal"></div>
+              <div><label class="lbl">工作前每月淨現金流</label><input id="pf_pre_work_net_month" type="number" inputmode="decimal"></div>
+            </div>
+            <div class="two">
+              <div><label class="lbl">退休後每月應有收入</label><input id="pf_retire_need_month" type="number" inputmode="decimal"></div>
+              <div><label class="lbl">勞保＋勞退每月（估）</label><input id="pf_pension_month" type="number" inputmode="decimal"></div>
+            </div>
+            <div class="three">
+              <div><label class="lbl">通膨 %</label><input id="pf_inflation" type="number" inputmode="decimal" data-pct="1"></div>
+              <div><label class="lbl">股票 %</label><input id="pf_w_stock" type="number" inputmode="decimal" data-pct="1"></div>
+              <div><label class="lbl">債券 %</label><input id="pf_w_bond" type="number" inputmode="decimal" data-pct="1"></div>
+            </div>
+            <div class="two">
+              <div><label class="lbl">緊急預備金（月數）</label><input id="pf_emergency_months" type="number" inputmode="decimal"></div>
+              <div><label class="lbl">目前資產（空白＝帳上）</label><input id="pf_assets_override" type="number" inputmode="decimal" placeholder="自動"></div>
+            </div>
+            <div class="fine">金額都用今日幣值。生活支出不含人生目標和保費（會另外計算）。工作前每月淨現金流：學生時期「收入−支出」，例如每月存 3,000 就填 3000、每月花掉存款 2,000 就填 -2000。</div>
+            <div class="two" style="margin-top:8px"><button class="ghost" id="pfCancel">取消</button><button class="primary" id="pfSave" style="margin:0">儲存並重新試算</button></div>
+            <div class="msg" id="pfMsg"></div>
+          </div>
+        </div>
+
+        <div class="card" id="plResult"><div class="s">計算中…</div></div>
+
+        <h2>不同月薪下需要的報酬率（點一列看細節）</h2>
+        <div class="card" style="padding:6px 14px"><table class="t" id="plScen"></table>
+          <div class="fine" id="plExp"></div></div>
+
+        <h2>資產路徑（今日幣值）</h2>
+        <div class="card"><svg class="fan" id="plFan" viewBox="0 0 340 190" preserveAspectRatio="none"></svg>
+          <div class="fine">陰影 P10–P90，線＝中位數。黃色虛線＝退休；資產包含緊急預備金。</div></div>
+
+        <h2>🛟 緊急預備金</h2>
+        <div class="card" id="plEmerg"></div>
+
+        <h2>⚖️ 目標取捨（對成功率的影響）</h2>
+        <div class="card" style="padding:6px 14px"><table class="t" id="plTrade"></table></div>
+
+        <h2>🌧 壓力測試</h2>
+        <div class="card" style="padding:6px 14px"><table class="t" id="plStress"></table></div>
+
+        <button class="ghost" id="plBaseline" style="width:100%;margin-bottom:6px">📌 把目前結果設為追蹤基準</button>
+        <div class="msg" id="plBaseMsg"></div>
+        <div class="fine">報酬假設：股票 7%／波動 16%、債券 3%／6%、現金 1.5%／0.5%，每年再平衡；緊急預備金放現金。蒙地卡羅 3,000 次。僅為個人試算，不構成投資建議。</div>
+      </div>
+
+      <!-- 目標 -->
+      <div id="tool-goals" class="hidden">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin:4px 2px 8px"><h2 style="margin:0">人生目標</h2><button class="ghost sm" id="gAdd">＋ 新增目標</button></div>
+        <div class="card" style="padding:0 14px" id="gList"></div>
+        <div class="fine">金額填「今天的價格」，系統會依成長率換算到目標那年。點一列可修改，右側開關可暫時不納入規劃。</div>
+      </div>
+
+      <!-- 保險 -->
+      <div id="tool-ins" class="hidden">
+        <div class="card" id="insSum"></div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin:4px 2px 8px"><h2 style="margin:0">我的保單</h2><button class="ghost sm" id="insAdd">＋ 新增保單</button></div>
+        <div class="card" style="padding:0 14px" id="insList"></div>
+        <h2>保障檢查</h2>
+        <div class="card" id="insCheck" style="padding:4px 14px"></div>
+        <div class="fine">保費會自動計入規劃的支出（繳費年期內）。保障檢查只是一般性的提醒，不推薦特定商品。</div>
+      </div>
+
+      <!-- 追蹤 -->
+      <div id="tool-track" class="hidden">
+        <div class="card" id="trSum"><div class="s">載入中…</div></div>
+        <div class="card"><svg class="fan" id="trChart" viewBox="0 0 340 190" preserveAspectRatio="none"></svg>
+          <div class="fine">陰影＝基準的 P10–P90，虛線＝基準中位數，點＝每月底實際的可投資資產（現金＋存款＋投資＋其他資產 − 短期負債，名目金額）。</div></div>
+      </div>
+
+      <!-- 計算機 -->
+      <div id="tool-calc" class="hidden">
+      <div class="card">
         <div class="seg" id="tvmSeg"><button data-m="pmt" class="on">每期付款 PMT</button><button data-m="pv">現值 PV</button><button data-m="fv">終值 FV</button></div>
         <div class="two">
           <div><label class="lbl">年利率／報酬率（%）</label><input id="tRate" type="number" inputmode="decimal" value="2.2"></div>
@@ -248,7 +344,7 @@
         <div class="result" id="tvmOut"></div>
       </div>
 
-      <div class="card hidden" id="tool-loan">
+      <div class="card" id="tool-loan">
         <div class="three">
           <div><label class="lbl">貸款金額</label><input id="lP" type="number" inputmode="decimal" value="10000000"></div>
           <div><label class="lbl">年利率 %</label><input id="lR" type="number" inputmode="decimal" value="2.2"></div>
@@ -259,34 +355,6 @@
         <div class="fine">本息平均攤還：每月付款固定。本金平均攤還：每月本金固定，前期較重、總利息較少。</div>
       </div>
 
-      <div class="card hidden" id="tool-retire">
-        <div class="three">
-          <div><label class="lbl">目前年齡</label><input id="rAge" type="number" value="22"></div>
-          <div><label class="lbl">退休年齡</label><input id="rRet" type="number" value="65"></div>
-          <div><label class="lbl">規劃到</label><input id="rEnd" type="number" value="90"></div>
-        </div>
-        <div class="two">
-          <div><label class="lbl">目前可投資資產</label><input id="rAssets" type="number" inputmode="decimal" value="0"></div>
-          <div><label class="lbl">每月投入（收入−支出）</label><input id="rSave" type="number" inputmode="decimal" value="5000"></div>
-        </div>
-        <div class="two">
-          <div><label class="lbl">退休後每月應有收入</label><input id="rNeed" type="number" inputmode="decimal" value="40000"></div>
-          <div><label class="lbl">勞保＋勞退每月（估）</label><input id="rPension" type="number" inputmode="decimal" value="15000"></div>
-        </div>
-        <div class="three">
-          <div><label class="lbl">投入年增 %</label><input id="rGrow" type="number" inputmode="decimal" value="2"></div>
-          <div><label class="lbl">通膨 %</label><input id="rInf" type="number" inputmode="decimal" value="2"></div>
-          <div><label class="lbl">股票 %</label><input id="rStock" type="number" inputmode="decimal" value="60"></div>
-        </div>
-        <div class="two">
-          <div><label class="lbl">債券 %</label><input id="rBond" type="number" inputmode="decimal" value="30"></div>
-          <div><label class="lbl">現金 %</label><input id="rCash" type="number" value="10" disabled></div>
-        </div>
-        <div class="fine" id="rPrefill"></div>
-        <button class="primary" id="rRun">試算＋蒙地卡羅 5,000 次</button>
-        <div class="result hidden" id="rOut"></div>
-        <svg class="fan hidden" id="rFan" viewBox="0 0 340 190" preserveAspectRatio="none"></svg>
-        <div class="fine">金額皆為今日幣值。報酬假設：股票 7%／波動 16%、債券 3%／6%、現金 1.5%／0.5%，每年再平衡。僅為個人試算，不構成投資建議。</div>
       </div>
     </section>
   </main>
@@ -296,13 +364,14 @@
     <button data-tab="budget"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4v8l5 5"/></svg>預算</button>
     <button data-tab="invest"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/></svg>資產</button>
     <button data-tab="brief"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>晨報</button>
-    <button data-tab="tools"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 11h2M12 11h2M8 15h2M12 15h2M16 11v6"/></svg>工具</button>
+    <button data-tab="tools"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 11h2M12 11h2M8 15h2M12 15h2M16 11v6"/></svg>規劃</button>
   </nav>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
 <script src="tools.js"></script>
+<script src="plan.js"></script>
 <div id="sheetRoot"></div>
 <script src="app.js"></script>
 </body>
