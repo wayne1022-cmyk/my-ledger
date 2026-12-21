@@ -429,6 +429,39 @@ def retirement_plan(conn):
     print("\n※ 報酬率假設：股票 7%/16%、債券 3%/6%、現金 1.5%/0.5%（平均/波動），僅為試算，不構成投資建議。")
 
 
+# ---------------------------------------------------------------------
+# 帳戶與對帳
+# ---------------------------------------------------------------------
+KIND_ZH = {"bank": "銀行帳戶", "epay": "電子支付", "cash": "現金/零錢包", "credit": "信用卡", "loan": "貸款",
+           "expense": "費用類別", "income": "收入類別"}
+
+
+def show_accounts_overview(conn):
+    rows = conn.execute("select * from account_overview() where is_active or balance <> 0").fetchall()
+    print(tabulate([[r["code"], r["name"], money(r["balance"]),
+                     str(r["last_recon"] or "尚未對帳"), f"{r['last_diff']:+,.0f}" if r["last_diff"] is not None else ""]
+                    for r in rows], headers=["代碼", "帳戶", "帳上餘額", "上次對帳", "上次差額"]))
+
+
+def add_account_menu(conn):
+    print("類型：" + "、".join(f"{k}={v}" for k, v in KIND_ZH.items()))
+    kind = ask("類型英文", "bank")
+    name = ask("名稱")
+    opening = Decimal(ask("目前餘額（信用卡、貸款填欠款；類別填 0）", "0") or "0")
+    code = conn.execute("select add_account(%s, %s, %s) as c", (kind, name, opening)).fetchone()["c"]
+    print(f"✅ 已新增 {code} {name}")
+
+
+def reconcile_menu(conn):
+    show_accounts_overview(conn)
+    code = ask("\n要對帳的帳戶代碼")
+    actual = Decimal(ask("銀行 App 顯示的實際餘額（信用卡、貸款填欠款）"))
+    d = ask_date("對帳日期", date.today())
+    r = conn.execute("select reconcile_account(%s, %s, %s) as r", (code, actual, d)).fetchone()["r"]
+    diff = Decimal(str(r["diff"]))
+    print("✅ 和帳上一致" if diff == 0 else f"✅ 差額 {diff:+,.0f}，已記對帳調整分錄 #{r['entry_id']}")
+
+
 MENU = [
     ("科目", None),
     ("1", "查看科目表", show_accounts),
@@ -459,6 +492,10 @@ MENU = [
     ("工具", None),
     ("21", "年金／貸款計算機（PMT、PV）", tvm_calculator),
     ("22", "退休設算＋蒙地卡羅", retirement_plan),
+    ("帳戶", None),
+    ("23", "帳戶餘額與對帳狀況", show_accounts_overview),
+    ("24", "新增帳戶／類別", add_account_menu),
+    ("25", "對帳", reconcile_menu),
 ]
 
 
