@@ -7,6 +7,7 @@
 #
 # 時間（台北）：週一～五 14:40 抓台股收盤、週二～六 06:40 抓美股收盤；
 #              每天 08:05～23:05 每小時更新 widget 資料。
+# 晨報排程任務每天早上把 briefs/YYYY-MM-DD.json 推上來時，也會觸發一次（匯入晨報）。
 name: daily
 
 on:
@@ -42,6 +43,10 @@ jobs:
           cache: pip
 
       - run: pip install -r requirements.txt
+
+      - name: 匯入晨報（briefs/ 裡還沒匯入的）
+        if: env.DATABASE_URL != ''
+        run: python brief_import.py --from-repo
 
       - name: 抓收盤價並評價
         if: >-
