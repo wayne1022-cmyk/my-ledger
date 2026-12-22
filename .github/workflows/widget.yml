@@ -1,0 +1,68 @@
+# 晨報與 widget：匯入晨報、產生 widget 資料、發布手機頁面到 GitHub Pages
+#
+# 會在這些時候執行：
+#   - 推送到 main（晨報排程任務推上 briefs/YYYY-MM-DD.json、你上傳新檔案時）
+#   - 台北 08:05～23:05 每小時（GitHub 定時，可能延遲）
+#   - 外部網站呼叫（例如 cron-job.org，較準時）：
+#       POST https://api.github.com/repos/<帳號>/my-ledger/actions/workflows/site.yml/dispatches
+#       內容 {"ref":"main"}
+# 第一次設定：Settings → Secrets → DATABASE_URL；Settings → Pages → Source 選「GitHub Actions」。
+name: site
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "5 0-15 * * *"    # 台北 08:05～23:05 每小時
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      WIDGET_SHOW_AMOUNTS: ${{ vars.WIDGET_SHOW_AMOUNTS }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+
+      - name: 匯入晨報（briefs/ 裡還沒匯入的）
+        if: env.DATABASE_URL != ''
+        run: python brief_import.py --from-repo
+
+      - name: 產生 widget 資料
+        run: |
+          if [ -n "$DATABASE_URL" ]; then
+            python daily.py --widget
+          else
+            echo "尚未設定 DATABASE_URL secret，先放空白資料"
+            echo '{"v":0}' > mobile/widget-data.json
+          fi
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: mobile
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
