@@ -10,7 +10,7 @@
           ▲                    └────────────────────┘       └──────────────────────┘
           │ widget-data.json             ▲
  ┌────────────────────┐                 │ 每天抓收盤價、每小時更新 widget
- │ iPhone 小工具 ×2     │        GitHub Actions（.github/workflows/daily.yml）
+ │ iPhone 小工具 ×2     │        GitHub Actions（prices.yml、site.yml）
  └────────────────────┘
 ```
 
@@ -118,7 +118,7 @@ git push -u origin main
 1. **Settings → Secrets and variables → Actions → New repository secret**
    名稱 `DATABASE_URL`，值和 `.env` 裡的連線字串相同。
 2. **Settings → Pages → Build and deployment → Source** 選 **GitHub Actions**。
-3. **Actions** 分頁 → 左邊 **daily** → **Run workflow**，跑一次確認成功（綠勾）。
+3. **Actions** 分頁 → 左邊 **site** → **Run workflow**（要更新股價就跑 **prices**），跑一次確認成功（綠勾）。
 
 完成後：
 - 手機網址：`https://wayne1022-cmyk.github.io/my-ledger/`
@@ -204,3 +204,14 @@ Safari 打開手機網址 → 分享 → **加入主畫面**。網址加上 `#bu
 資產頁的「＋ 新增投資」：
 - 已經持有（期初）：借 1201/1202、貸 3101 期初淨值。
 - 新買進：借 1201/1202（含手續費）、貸付款帳戶。
+
+## 排程（兩個工作流）
+
+| 檔案 | 做什麼 | 什麼時候跑 |
+|---|---|---|
+| `.github/workflows/prices.yml` | 抓收盤價、更新市值、記評價分錄 | 台北週一～五 14:40、週二～六 06:40 |
+| `.github/workflows/site.yml` | 匯入晨報、產生 widget 資料、發布手機頁面 | 推送到 main 時；台北 08:05～23:05 每小時 |
+
+GitHub 的定時排程可能延遲或跳過。要準時可以用 cron-job.org 呼叫：
+`POST https://api.github.com/repos/wayne1022-cmyk/my-ledger/actions/workflows/<prices.yml 或 site.yml>/dispatches`，
+標頭 `Authorization: Bearer <只開 Actions 讀寫、只限這個 repo 的 fine-grained token>`、`Accept: application/vnd.github+json`，內容 `{"ref":"main"}`。
