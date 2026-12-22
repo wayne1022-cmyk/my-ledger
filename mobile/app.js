@@ -417,14 +417,24 @@
   }
 
   // ================= 晨報 =================
+  const EMPTY_ROW = (n, t) => `<tr><td colspan="${n}" class="s" style="text-align:center;padding:12px 0">${t}</td></tr>`;
   async function loadBrief() {
     loaded.brief = true;
     const { data, error } = await sb.from("market_briefs").select("*").order("brief_date", { ascending: false }).limit(1);
-    if (error || !data.length) { $("brMine").innerHTML = `<div class="note s">${error ? esc(error.message) : "晨報每天早上由排程自動匯入（約 08:30 後）"}</div>`; return; }
+    if (error || !data.length) {
+      $("brMine").innerHTML = `<div class="note s">${error ? esc(error.message) : "晨報每天早上由排程自動匯入（約 08:30 後）"}</div>`;
+      $("brSecWrap").classList.add("hidden");
+      $("brIdx").innerHTML = EMPTY_ROW(3, "今天尚無資料");
+      $("brCal").innerHTML = EMPTY_ROW(3, "今天尚無資料");
+      return;
+    }
     const b = data[0];
-    $("brDate").textContent = b.brief_date; $("brTitle").textContent = b.title.split("｜")[0];
-    $("brHigh").innerHTML = b.highlights.map((h) => `<li>${esc(h)}</li>`).join("");
-    $("brMine").innerHTML = (b.personal.length ? b.personal : [{ tag: "—", text: "今天的重點和你的帳沒有直接關聯。" }])
+    const days = Math.round((new Date(today()) - new Date(b.brief_date)) / 864e5);
+    $("brDate").innerHTML = esc(b.brief_date) + (days > 0 ? `<span class="tag" style="margin-left:8px">${days} 天前，今天的還沒匯入</span>` : "");
+    $("brTitle").textContent = (b.title || "全球金融市場晨報").split("｜")[0];
+    $("brHigh").innerHTML = (b.highlights || []).map((h) => `<li>${esc(h)}</li>`).join("");
+    const mine = b.personal || [];
+    $("brMine").innerHTML = (mine.length ? mine : [{ tag: "—", text: "今天的重點和你的帳沒有直接關聯。" }])
       .map((n) => `<div class="note"><span class="tag">${esc(n.tag)}</span>${esc(n.text)}</div>`).join("");
     const secs = (b.sections || []).filter((x) => x.items && x.items.length);
     $("brSecWrap").classList.toggle("hidden", !secs.length);
@@ -434,10 +444,14 @@
       const inner = `<b>${esc(it.title)}</b>${it.summary ? `<span>${esc(it.summary)}</span>` : ""}`;
       return u ? `<a class="news" href="${esc(u)}" target="_blank" rel="noopener">${inner}</a>` : `<div class="news">${inner}</div>`;
     }).join("")).join("");
-    $("brIdx").innerHTML = "<tr><th>指數</th><th>收盤</th><th>漲跌幅</th></tr>" + b.indices.map((x) =>
-      `<tr><td>${esc(x.name)}</td><td class="n">${esc(x.close)}</td><td class="n ${x.pct.startsWith("-") || x.pct.startsWith("−") ? "out" : "in"}">${esc(x.pct)}</td></tr>`).join("");
-    $("brCal").innerHTML = "<tr><th>時間</th><th>事件</th><th>預期</th></tr>" + b.calendar.map((c) =>
-      `<tr><td>${esc(c.when)}<div class="s">${esc(c.region)}</div></td><td>${esc(c.event)}</td><td class="n">${esc(c.consensus)}</td></tr>`).join("");
+    const idx = b.indices || [], cal = b.calendar || [];
+    $("brIdx").innerHTML = "<tr><th>指數</th><th>收盤</th><th>漲跌幅</th></tr>" + (idx.length ? idx.map((x) => {
+      const pc = String(x.pct ?? "—"), dn = /^[-−]/.test(pc);
+      return `<tr><td>${esc(x.name)}</td><td class="n">${esc(x.close)}</td><td class="n ${pc === "—" ? "" : dn ? "dn" : "up"}">${esc(pc)}</td></tr>`;
+    }).join("") : EMPTY_ROW(3, "這份晨報沒有指數資料"));
+    $("brCal").innerHTML = "<tr><th>時間</th><th>事件</th><th>預期</th></tr>" + (cal.length ? cal.map((c) =>
+      `<tr><td>${esc(c.when)}<div class="s">${esc(c.region)}</div></td><td>${esc(c.event)}</td><td class="n">${esc(c.consensus)}</td></tr>`).join("")
+      : EMPTY_ROW(3, "本週沒有特別要關注的事件"));
   }
 
   // ================= 規劃 =================
