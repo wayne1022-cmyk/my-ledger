@@ -1,0 +1,37 @@
+# 股價：抓收盤價、更新持股市值並記評價分錄（只寫資料庫，不發布網頁）
+#
+# 時間（台北）：週一～五 14:40 抓台股收盤；週二～六 06:40 抓美股收盤。
+# GitHub 的定時排程可能延遲或跳過，所以也可以由外部網站（例如 cron-job.org）呼叫：
+#   POST https://api.github.com/repos/<帳號>/my-ledger/actions/workflows/prices.yml/dispatches
+#   內容 {"ref":"main"}
+# 同一天重複執行沒關係：價格會覆寫成最新值，評價分錄只記差額。
+name: prices
+
+on:
+  schedule:
+    - cron: "40 6 * * 1-5"    # 台北 14:40
+    - cron: "40 22 * * 1-5"   # 台北隔天 06:40
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: prices
+  cancel-in-progress: false
+
+jobs:
+  prices:
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: 抓收盤價並評價
+        if: env.DATABASE_URL != ''
+        run: python daily.py --prices
