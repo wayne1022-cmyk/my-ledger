@@ -1,0 +1,135 @@
+{
+  "version": 1,
+  "date": "2026-12-23",
+  "title": "全球金融市場晨報｜2026/12/23（週三）",
+  "highlights": [
+    "美國國會通過 AI 晶片對中出口管制法案，費城半導體指數重挫 4.57%、Nvidia 跌約 4.6%，Nasdaq 跌 1.08%。",
+    "美國 12 月消費者信心驟降至 92.2（預期 103.7），中東油輪遇襲推升油價逾 3%，10 年債殖利率持平 5.02%。",
+    "日銀升息至 1.5% 後日圓仍在 161 附近；ECB 升息今日生效（存款利率 2.75%），本週聚焦日銀紀要與植田演講。"
+  ],
+  "sections": [
+    {
+      "region": "美國",
+      "items": [
+        {
+          "title": "Congress Passes AI Chip Export Curbs; Chip Stocks Lead Wall Street Lower",
+          "summary": "Congress sends AI chip export curbs to Trump; SOX falls 4.57% and Nvidia about 4.6%.",
+          "url": "https://ceoeconomy.com/article/nyse-market-close-2026-12-22"
+        },
+        {
+          "title": "美國 12 月消費者信心意外重挫至 92.2，遠低於預期",
+          "summary": "12 月消費者信心掉到 92.2，大幅低於預期的 103.7。",
+          "url": "https://www.babypips.com/news/daily-financial-forex-market-recap-2026-12-22"
+        },
+        {
+          "title": "中東油輪遇襲再起，WTI 單日漲逾 3%，市場押注 1 月升息",
+          "summary": "中東油輪再遇襲，WTI 漲逾 3%，市場加碼押注 Fed 1 月升息。",
+          "url": "https://investrade.com/market-review-december-22-2026/"
+        },
+        {
+          "title": "Reuters：Intel 獲中國客戶 AI 晶片採購承諾，潛在金額逾 200 億美元",
+          "summary": "據報 Intel 新 AI 晶片獲中國大廠大量採購承諾，金額可能逾 200 億美元。",
+          "url": "https://investrade.com/morning-preview-december-22-2026/"
+        }
+      ]
+    },
+    {
+      "region": "日本",
+      "items": [
+        {
+          "title": "日經 225 終止三連漲，半導體設備股拖累；TOPIX 反而收高",
+          "summary": "晶片管制拖累設備股，日經跌 0.69% 結束三連漲，TOPIX 收高。",
+          "url": "https://newsonjapan.com/article/151820.php"
+        },
+        {
+          "title": "日銀升息至 1.5% 後日圓仍貼近四個月低點，本週會議紀要與植田演講受關注",
+          "summary": "日銀升到 1.5% 後日圓仍弱，本週看會議紀要與植田演講。",
+          "url": "https://1trader.com/en/boj-decision-2026-12-18/"
+        }
+      ]
+    },
+    {
+      "region": "亞洲其他",
+      "items": [
+        {
+          "title": "中國商務部強烈要求美國停止出口管制「錯誤做法」，亞洲科技股走弱",
+          "summary": "中國商務部要求美方停止出口管制，亞洲科技股走弱。",
+          "url": "https://www.tmgm.com/en/analysis/market-insight/morning-brief-2026-12-21"
+        }
+      ]
+    },
+    {
+      "region": "歐洲",
+      "items": [
+        {
+          "title": "ECB 升息今日生效，存款利率升至 2.75%；歐元仍在 21 個月低點附近",
+          "summary": "ECB 升息今天生效，存款利率 2.75%，歐元仍在低檔。",
+          "url": "https://www.ic.com/blog/europe-fundamental-forecast-22-december-2026-ic/"
+        }
+      ]
+    }
+  ],
+  "calendar": [
+    {
+      "when": "12/23（三）",
+      "region": "歐元區",
+      "event": "ECB 新利率生效（存款利率 2.75%）",
+      "prev": "2.50%",
+      "consensus": "—"
+    },
+    {
+      "when": "12/23（三）",
+      "region": "日本",
+      "event": "日銀會議紀要公布",
+      "prev": "—",
+      "consensus": "—"
+    },
+    {
+      "when": "12/24（四）",
+      "region": "日本",
+      "event": "日銀總裁植田演講",
+      "prev": "—",
+      "consensus": "—"
+    },
+    {
+      "when": "12/25（五）",
+      "region": "日本",
+      "event": "東京 12 月 CPI",
+      "prev": "—",
+      "consensus": "—"
+    },
+    {
+      "when": "本週",
+      "region": "美國",
+      "event": "PCE 物價指數",
+      "prev": "—",
+      "consensus": "—"
+    }
+  ],
+  "indices": [
+    {
+      "name": "道瓊",
+      "close": "49,781.23",
+      "change": "-18.60",
+      "pct": "-0.04%"
+    },
+    {
+      "name": "S&P 500",
+      "close": "7,318.07",
+      "change": "-31.09",
+      "pct": "-0.42%"
+    },
+    {
+      "name": "Nasdaq Composite",
+      "close": "24,745.98",
+      "change": "-271.30",
+      "pct": "-1.08%"
+    },
+    {
+      "name": "費城半導體",
+      "close": "9,662.88",
+      "change": "-462.74",
+      "pct": "-4.57%"
+    }
+  ]
+}
